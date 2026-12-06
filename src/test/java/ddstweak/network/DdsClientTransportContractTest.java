@@ -19,20 +19,20 @@ final class DdsClientTransportContractTest {
     }
 
     @Test
-    void clientPayloadMixinDelegatesDecodeToTransport() throws Exception {
+    void clientPayloadMixinDelegatesDecodeAndDispatchToTransport() throws Exception {
         String source = Files.readString(ROOT.resolve("src/main/java/ddstweak/mixin/network/ClientCustomPayloadMixin.java"));
-        assertTrue(source.contains("DdsClientTransports.current().decode"));
+        assertTrue(source.contains("DdsClientTransports.current().dispatchInbound(this,"));
         assertFalse(source.contains("DdsWirePayloadBridge.inbound"));
     }
 
     @Test
     void payloadMixinCancelsOnlyPacketsConsumedByTweakAcrossAllTransports() throws Exception {
         String source=Files.readString(ROOT.resolve("src/main/java/ddstweak/mixin/network/ClientCustomPayloadMixin.java"));
-        String guarded="if(DdsClientNetwork.handlePayload(this,payload))ci.cancel();";
+        String guarded="if(DdsClientTransports.current().dispatchInbound(this,";
         assertEquals(3,count(source,guarded));
-        assertEquals(3,count(source,"DdsClientNetwork.handlePayload(this,payload)"));
+        assertEquals(3,count(source,"DdsClientNetwork::handlePayload"));
         assertEquals(3,count(source,"ci.cancel();"));
-        assertFalse(source.contains("DdsClientNetwork.handlePayload(this,payload);\n        ci.cancel();"));
+        assertFalse(source.contains("DdsClientNetwork.handlePayload(this,payload)"));
     }
 
     @Test

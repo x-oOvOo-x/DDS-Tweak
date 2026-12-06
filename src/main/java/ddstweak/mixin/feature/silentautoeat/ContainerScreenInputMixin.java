@@ -29,6 +29,13 @@ public abstract class ContainerScreenInputMixin {
         if(guard)cir.setReturnValue(true);
     }
 
+    @Inject(method="mouseDragged",at=@At("HEAD"),cancellable=true)
+    private void ddstweak$silentAutoEatContainerDrag(MouseButtonEvent event,double dragX,double dragY,CallbackInfoReturnable<Boolean> cir){
+        boolean guard=ddstweak$guardSourceClick(event.x(),event.y());
+        ddstweak$cancelAutoEat();
+        if(guard)cir.setReturnValue(true);
+    }
+
     @Inject(method="keyPressed",at=@At("HEAD"))
     private void ddstweak$silentAutoEatContainerKey(KeyEvent event,CallbackInfoReturnable<Boolean> cir){
         ddstweak$cancelAutoEat();
@@ -36,6 +43,13 @@ public abstract class ContainerScreenInputMixin {
     //#else
     //$$ @Inject(method="mouseClicked",at=@At("HEAD"),cancellable=true)
     //$$ private void ddstweak$silentAutoEatContainerClick(double x,double y,int button,CallbackInfoReturnable<Boolean> cir){
+    //$$     boolean guard=ddstweak$guardSourceClick(x,y);
+    //$$     ddstweak$cancelAutoEat();
+    //$$     if(guard)cir.setReturnValue(true);
+    //$$ }
+    //$$
+    //$$ @Inject(method="mouseDragged",at=@At("HEAD"),cancellable=true)
+    //$$ private void ddstweak$silentAutoEatContainerDrag(double x,double y,int button,double dragX,double dragY,CallbackInfoReturnable<Boolean> cir){
     //$$     boolean guard=ddstweak$guardSourceClick(x,y);
     //$$     ddstweak$cancelAutoEat();
     //$$     if(guard)cir.setReturnValue(true);

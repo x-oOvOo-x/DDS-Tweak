@@ -5,6 +5,9 @@ import ddstweak.feature.shulkerrestock.ShulkerRestockClientNetwork;
 import ddstweak.integration.dds.undoredo.DdsUndoRedoClientNetwork;
 import ddstweak.integration.dds.qca.DdsQcaClientNetwork;
 import ddstweak.integration.dds.fakeplayer.DdsFakePlayerIdentityClient;
+//#if MC >= 12111
+import ddstweak.integration.dds.fakeplayerdistance.FakePlayerDistanceClient;
+//#endif
 import ddstweak.integration.dds.fakeplayer.DdsFakePlayerClientNetwork;
 import ddstweak.integration.org.playerinventory.OrgFakePlayerIdentityClient;
 import ddstweak.network.ownership.DdsLocalOwnershipResolver;
@@ -27,6 +30,9 @@ public final class DdsIntegrationBootstrap {
         DdsBuiltinResourcePackCompat.register();
         ShulkerRestockClientNetwork.initialize();
         DdsFakePlayerIdentityClient.initialize();
+        //#if MC >= 12111
+        FakePlayerDistanceClient.initialize();
+        //#endif
         OrgFakePlayerIdentityClient.initialize();
         DdsLocalOwnershipDecision ownership=DdsLocalOwnershipResolver.current();
         if(ownership.tweakOwnsFeatureClient()){
@@ -46,6 +52,9 @@ public final class DdsIntegrationBootstrap {
         }
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             DdsClientNetwork.onClientTick();
+            //#if MC >= 12111
+            FakePlayerDistanceClient.onClientTick();
+            //#endif
             ShulkerRestockClientNetwork.onClientTick();
             DdsFakePlayerClientNetwork.onClientTick();
             DdsQcaClientNetwork.onClientTick();

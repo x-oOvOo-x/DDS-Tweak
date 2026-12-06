@@ -1,6 +1,10 @@
 package ddstweak;
 
 import ddstweak.config.*;
+//#if MC >= 12111
+import ddstweak.core.world.overlay.WorldOverlayManager;
+import ddstweak.core.world.scan.WorldScanScheduler;
+//#endif
 import ddstweak.feature.railpowerguide.RailPowerPlacementGuide;
 import ddstweak.feature.autologcleanup.AutoLogCleanup;
 import ddstweak.feature.startupsound.ClientStartupSound;
@@ -8,6 +12,13 @@ import ddstweak.feature.silentautoeat.SilentAutoEat;
 //#if MC >= 12111
 import ddstweak.feature.bettersnowcoverage.BetterSnowCoverage;
 import ddstweak.feature.blocksoundtracker.BlockSoundTracker;
+import ddstweak.feature.redstoneinspector.RedstoneInspectorFeature;
+//#endif
+//#if MC >= 11701
+import ddstweak.feature.minihudbeacon.MiniHudBeaconCompat;
+//#endif
+//#if MC >= 11404
+import ddstweak.feature.portals.PortalSideRenderingFeature;
 //#endif
 import ddstweak.platform.malilib.LegacyConfigScreenRegistry;
 import fi.dy.masa.malilib.config.ConfigManager;
@@ -35,9 +46,18 @@ public final class DDSTweakInitHandler implements IInitializationHandler {
         ClientStartupSound.initialize();
         AutoLogCleanup.initialize();
         SilentAutoEat.initialize();
+        //#if MC >= 11404
+        PortalSideRenderingFeature.initialize();
+        //#endif
         //#if MC >= 12111
         BetterSnowCoverage.initialize();
+        WorldOverlayManager.initialize();
+        WorldScanScheduler.initialize();
         BlockSoundTracker.initialize();
+        RedstoneInspectorFeature.initialize();
+        //#endif
+        //#if MC >= 11701
+        MiniHudBeaconCompat.initialize();
         //#endif
     }
 }

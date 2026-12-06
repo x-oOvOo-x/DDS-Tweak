@@ -32,6 +32,34 @@ import net.minecraft.core.registries.BuiltInRegistries;
  */
 final class SilentAutoEatCompat {
     private SilentAutoEatCompat(){}
+    private static AutoEatClickPermit pendingClick;
+
+    static boolean consumeOwnedClick(Object player,int menuId,int slot,int button,Object action){
+        return pendingClick!=null&&pendingClick.consume(player,menuId,slot,button,action);
+    }
+
+    static boolean isSendingOwnedClick(){return pendingClick!=null;}
+
+    private static void sendOwnedClick(Minecraft minecraft,LocalPlayer player,AbstractContainerMenu menu,
+                                       int slot,int button,
+                                       //#if MC >= 260100
+                                       //$$ ContainerInput action
+                                       //#else
+                                       ClickType action
+                                       //#endif
+    ){
+        if(pendingClick!=null)throw new IllegalStateException("Nested Auto Eat inventory click");
+        pendingClick=new AutoEatClickPermit(player,menu.containerId,slot,button,action);
+        try{
+            //#if MC >= 260100
+            //$$ minecraft.gameMode.handleContainerInput(menu.containerId,slot,button,action,player);
+            //#else
+            minecraft.gameMode.handleInventoryMouseClick(menu.containerId,slot,button,action,player);
+            //#endif
+        }finally{
+            pendingClick=null;
+        }
+    }
 
     static Inventory inventory(LocalPlayer player){
         //#if MC >= 11700
@@ -117,6 +145,14 @@ final class SilentAutoEatCompat {
         return -1;
     }
 
+    static int personalMenuSlot(LocalPlayer player,int index){
+        if(player==null||player.inventoryMenu==null)return -1;
+        AbstractContainerMenu menu=player.inventoryMenu;
+        for(int i=0;i<menu.slots.size();i++)
+            if(inventoryIndex(player,menu.slots.get(i))==index)return i;
+        return -1;
+    }
+
     static int inventoryIndex(LocalPlayer player,Slot slot){
         if(player==null||slot==null||slot.container!=inventory(player))return -1;
         int index=containerSlot(slot);
@@ -156,11 +192,9 @@ final class SilentAutoEatCompat {
                 ||scratchHotbar<0||scratchHotbar>=9
                 ||!MinecraftCompat.carried(menu,player).isEmpty())return false;
         //#if MC >= 260100
-        //$$ minecraft.gameMode.handleContainerInput(
-        //$$         menu.containerId,sourceMenuSlot,scratchHotbar,ContainerInput.SWAP,player);
+        //$$ sendOwnedClick(minecraft,player,menu,sourceMenuSlot,scratchHotbar,ContainerInput.SWAP);
         //#else
-        minecraft.gameMode.handleInventoryMouseClick(
-                menu.containerId,sourceMenuSlot,scratchHotbar,ClickType.SWAP,player);
+        sendOwnedClick(minecraft,player,menu,sourceMenuSlot,scratchHotbar,ClickType.SWAP);
         //#endif
         return true;
     }
@@ -168,9 +202,7 @@ final class SilentAutoEatCompat {
     static void swapWithOffhand(Minecraft minecraft,LocalPlayer player,AbstractContainerMenu menu,int menuSlot){
         if(minecraft.gameMode==null||menu==null)return;
         //#if MC >= 260100
-        //$$ minecraft.gameMode.handleContainerInput(
-        //$$         menu.containerId,menuSlot,40,ContainerInput.SWAP,player
-        //$$ );
+        //$$ sendOwnedClick(minecraft,player,menu,menuSlot,40,ContainerInput.SWAP);
         //#elseif MC == 11404
         //$$ // In 1.14.4 the offhand-key SWAP click may be ignored in the inventory menu.
         //$$ // Use the three vanilla left-click actions instead; never change Inventory directly.
@@ -185,13 +217,11 @@ final class SilentAutoEatCompat {
         //$$ if(!source.mayPickup(player)||!offhand.mayPickup(player)
         //$$         ||(!offhandStack.isEmpty()&&!source.mayPlace(offhandStack))
         //$$         ||(!sourceStack.isEmpty()&&!offhand.mayPlace(sourceStack)))return;
-        //$$ minecraft.gameMode.handleInventoryMouseClick(menu.containerId,menuSlot,0,ClickType.PICKUP,player);
-        //$$ minecraft.gameMode.handleInventoryMouseClick(menu.containerId,offhandSlot,0,ClickType.PICKUP,player);
-        //$$ minecraft.gameMode.handleInventoryMouseClick(menu.containerId,menuSlot,0,ClickType.PICKUP,player);
+        //$$ sendOwnedClick(minecraft,player,menu,menuSlot,0,ClickType.PICKUP);
+        //$$ sendOwnedClick(minecraft,player,menu,offhandSlot,0,ClickType.PICKUP);
+        //$$ sendOwnedClick(minecraft,player,menu,menuSlot,0,ClickType.PICKUP);
         //#else
-        minecraft.gameMode.handleInventoryMouseClick(
-                menu.containerId,menuSlot,40,ClickType.SWAP,player
-        );
+        sendOwnedClick(minecraft,player,menu,menuSlot,40,ClickType.SWAP);
         //#endif
     }
 }

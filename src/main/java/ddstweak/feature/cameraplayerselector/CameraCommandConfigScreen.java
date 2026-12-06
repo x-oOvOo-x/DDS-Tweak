@@ -27,7 +27,7 @@ final class CameraCommandConfigScreen extends Screen {
     private static final int PANEL_W=316,FIELD_H=18,BUTTON_H=18,GAP=4;
     private static final CameraCommandProfile.Action[] PLAYER={
             CameraCommandProfile.Action.PLAYER_TP,CameraCommandProfile.Action.PLAYER_FOLLOW,
-            CameraCommandProfile.Action.PLAYER_DIRECT_TP};
+            CameraCommandProfile.Action.PLAYER_DIRECT_TP,CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP};
     private static final CameraCommandProfile.Action[] DESTINATION={
             CameraCommandProfile.Action.DIMENSION,CameraCommandProfile.Action.DESTINATION};
     private final CameraPlayerSelectorScreen parent;
@@ -36,7 +36,7 @@ final class CameraCommandConfigScreen extends Screen {
     private String openedServerKey;
     private Tab tab=Tab.PLAYER;
     private int previewIndex;
-    private final EditBox[] fields=new EditBox[3];
+    private final EditBox[] fields=new EditBox[4];
     private Button resetButton,restoreButton;
     private final Button[] scopeButtons=new Button[2],categoryButtons=new Button[3],modeButtons=new Button[2];
     private String message="";
@@ -61,6 +61,8 @@ final class CameraCommandConfigScreen extends Screen {
                 :new CameraCommandProfile.Action[]{CameraCommandProfile.Action.ENTER,CameraCommandProfile.Action.EXIT,CameraCommandProfile.Action.BACK};
     }
 
+    private int fieldOffset(){return tab==Tab.PLAYER?0:1;}
+
     @Override protected void init(){
         if(globalDraft==null){
             openedServerKey=CameraCommandProfileStore.serverKey(minecraft);
@@ -71,12 +73,13 @@ final class CameraCommandConfigScreen extends Screen {
         int x=left(),y=top(),w=contentWidth(),half=(w-GAP)/2,third=(w-GAP*2)/3;
         for(int i=0;i<fields.length;i++){
             final int row=i;
-            fields[i]=editBox(x+104,y+91+i*24,w-104,"",value->{
+            fields[i]=editBox(x+104,y+67+i*24,w-104,"",value->{
                 if(refreshing)return;
                 CameraCommandProfile.Action[] visible=actions();
-                if(row<visible.length){
-                    selected().set(visible[row],value);
-                    previewIndex=row;
+                int index=row-fieldOffset();
+                if(index>=0&&index<visible.length){
+                    selected().set(visible[index],value);
+                    previewIndex=index;
                     modeSelected=false;
                     markDirty();
                     message="";
@@ -170,10 +173,11 @@ final class CameraCommandConfigScreen extends Screen {
         refreshing=true;
         CameraCommandProfile.Action[] visible=actions();
         for(int i=0;i<fields.length;i++){
-            boolean enabled=i<visible.length;
+            int index=i-fieldOffset();
+            boolean enabled=index>=0&&index<visible.length;
             fields[i].visible=enabled;
             fields[i].active=enabled;
-            fields[i].setValue(enabled?selected().get(visible[i]):"");
+            fields[i].setValue(enabled?selected().get(visible[index]):"");
         }
         previewIndex=Math.min(previewIndex,visible.length-1);
         CameraOptionStyle.update(scopeButtons[0],!global,hasServer());
@@ -212,6 +216,8 @@ final class CameraCommandConfigScreen extends Screen {
         vanilla.set(CameraCommandProfile.Action.TOGGLE,"");
         vanilla.set(CameraCommandProfile.Action.BACK,"");
         vanilla.set(CameraCommandProfile.Action.PLAYER_TP,"/tp {player}");
+        vanilla.set(CameraCommandProfile.Action.PLAYER_DIRECT_TP,"/tp {player}");
+        vanilla.set(CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP,"");
         vanilla.set(CameraCommandProfile.Action.PLAYER_FOLLOW,"");
         vanilla.set(CameraCommandProfile.Action.DIMENSION,"");
         vanilla.set(CameraCommandProfile.Action.DESTINATION,"/tp {x} {y} {z}");
@@ -263,7 +269,8 @@ final class CameraCommandConfigScreen extends Screen {
     }
     private static Tab tabFor(CameraCommandProfile.Action action){
         if(action==CameraCommandProfile.Action.PLAYER_TP||action==CameraCommandProfile.Action.PLAYER_FOLLOW
-                ||action==CameraCommandProfile.Action.PLAYER_DIRECT_TP)return Tab.PLAYER;
+                ||action==CameraCommandProfile.Action.PLAYER_DIRECT_TP
+                ||action==CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP)return Tab.PLAYER;
         if(action==CameraCommandProfile.Action.DIMENSION||action==CameraCommandProfile.Action.DESTINATION)return Tab.DESTINATION;
         return Tab.CAMERA;
     }
@@ -379,17 +386,17 @@ final class CameraCommandConfigScreen extends Screen {
         int x=left(),y=top(),w=contentWidth();
         centered(graphics,tr("dds-tweak.camera.command.title"),width/2,y,0xFFFFFFFF);
         CameraBackground.drawNavigationRules(graphics,width,y);
-        if(tab!=Tab.CAMERA)
+        if(tab==Tab.DESTINATION)
             centered(graphics,tr("dds-tweak.camera.command.hint"),width/2,y+72,0xFFCAD0D4);
         CameraCommandProfile.Action[] visible=actions();
         for(int i=0;i<visible.length;i++){
-            String label=tr("dds-tweak.camera.command.short."+visible[i].key);
+            String label=tr(selected().labelKey(visible[i]));
             int max=98;
             while(font.width(label)>max&&label.length()>1)label=label.substring(0,label.length()-1);
-            ScreenRenderCompat.text(graphics,font,label,x+2,y+96+i*24,0xFFFFFFFF,true);
+            ScreenRenderCompat.text(graphics,font,label,x+2,y+72+(i+fieldOffset())*24,0xFFFFFFFF,true);
         }
         for(int i=0;i<visible.length;i++)
-            if(!modeSelected&&fields[i].visible&&fields[i].isFocused())previewIndex=i;
+            if(!modeSelected&&fields[i+fieldOffset()].isFocused())previewIndex=i;
         CameraCommandProfile.Action action=visible[Math.max(0,Math.min(previewIndex,visible.length-1))];
         String error=CameraCommandProfile.validate(action,selected().get(action));
         String preview=message;

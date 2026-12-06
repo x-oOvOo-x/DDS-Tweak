@@ -18,6 +18,28 @@ public final class DdsTweakMixinConfigPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage){}
     @Override public String getRefMapperConfig(){return null;}
     @Override public boolean shouldApplyMixin(String targetClassName,String mixinClassName){
+        // Creative clear also uses these read-only accessors, independently of QCA ownership.
+        // 清理保护独立使用只读槽位访问器，不受 QCA 接管权限制。
+        if(mixinClassName.endsWith(".qca.CreativeSlotWrapperAccessor")||mixinClassName.endsWith(".qca.SlotContainerIndexAccessor"))return true;
+        if (mixinClassName.startsWith("ddstweak.mixin.feature.minihudbeacon")) {
+            if (!FabricLoader.getInstance().isModLoaded("minihud")) return false;
+            String game = FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            boolean modern = game.startsWith("1.21.") || game.startsWith("26.");
+            if (mixinClassName.endsWith("MiniHudLegacyPlacedBeaconMixin"))
+                return game.startsWith("1.17.") || game.startsWith("1.18.")
+                        || game.startsWith("1.19.") || game.startsWith("1.20.");
+            if (mixinClassName.endsWith("MiniHudLegacyHandheldBeaconMixin"))
+                return game.startsWith("1.17.") || game.startsWith("1.18.")
+                        || game.startsWith("1.19.") || game.startsWith("1.20.");
+            if (mixinClassName.endsWith("MiniHudModernPlacedBeaconMixin"))
+                return modern;
+            if (mixinClassName.endsWith("MiniHudHandheldBeaconMixin"))
+                return modern || game.startsWith("1.18.") || game.startsWith("1.19.")
+                        || game.startsWith("1.20.");
+        }
+        if(mixinClassName.endsWith(".minihudpreview.MiniHudIndependentPreviewMixin"))
+            return FabricLoader.getInstance().isModLoaded("minihud");
         if(mixinClassName.endsWith(".carpetrules.VanillaGameRulePacketMixin")){
             String game=FabricLoader.getInstance().getModContainer("minecraft")
                     .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
@@ -26,6 +48,19 @@ public final class DdsTweakMixinConfigPlugin implements IMixinConfigPlugin {
         if(mixinClassName.endsWith("CarpetRuleClientboundPayloadMixin")||mixinClassName.endsWith("CarpetRuleServerboundPayloadMixin")){
             String game=FabricLoader.getInstance().getModContainer("minecraft").map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
             return !FabricLoader.getInstance().isModLoaded("carpet")&&!game.startsWith("1.14.")&&!game.startsWith("1.15.")&&!game.startsWith("1.16.")&&!game.startsWith("1.17.")&&!game.startsWith("1.18.")&&!game.startsWith("1.19.")&&!game.startsWith("1.20.1");
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.litematica.")){
+            //#if MC >= 12111
+            return ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported();
+            //#else
+            //$$ return false;
+            //#endif
+        }
+        if(mixinClassName.equals("ddstweak.mixin.integration.tweakeroo.TweakerooFlyDecelerationMixin")){
+            String minecraftVersion=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(mod->mod.getMetadata().getVersion().getFriendlyString()).orElse("");
+            return FabricLoader.getInstance().isModLoaded("tweakeroo")
+                    && (minecraftVersion.startsWith("1.21.") || minecraftVersion.startsWith("26."));
         }
         if(mixinClassName.startsWith("ddstweak.mixin.integration.ommc.")){
             boolean modern=mixinClassName.contains("Modern");

@@ -12,11 +12,60 @@ final class SilentAutoEatContractTest {
         return Files.exists(file)?Files.readString(file):"";
     }
 
+    @Test void legacyRestoreWatchRequiresFinalServerSlotPairBeforeExpiring() throws Exception {
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        String evidence=read("src/main/java/ddstweak/feature/silentautoeat/StagingServerSlotEvidence.java");
+        assertTrue(evidence.contains("boolean isLegacyThreeClickRestore()"));
+        assertTrue(feature.contains("offhandRestoreEvidence.isLegacyThreeClickRestore()"));
+        assertTrue(feature.contains("!offhandRestoreEvidence.pairedMatchingUpdatesSeen()"));
+        assertTrue(feature.contains("legacy offhand restore did not reach server-observed final slots"));
+        assertTrue(feature.contains("RESTORE_GRACE_TICKS:OFFHAND_SETTLE_TICKS"));
+    }
+
+    @Test void legacyThreeClickRestoreAcceptsOnlyItsExactIntermediateLayouts() throws Exception {
+        String evidence=read("src/main/java/ddstweak/feature/silentautoeat/StagingServerSlotEvidence.java");
+        assertTrue(evidence.contains("armLegacyThreeClickRestore"));
+        assertTrue(evidence.contains("legacySourceIntermediate"));
+        assertTrue(evidence.contains("legacyScratchBefore"));
+        assertTrue(evidence.contains("legacySourceFinalSeen"));
+        assertTrue(evidence.contains("legacyScratchFinalSeen"));
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        assertTrue(feature.contains("offhandRestoreEvidence.armLegacyThreeClickRestore("));
+        assertTrue(feature.contains("ItemStack.EMPTY,expectedRestoredSource"));
+    }
+
+    @Test void settledRestoreIsPromotedToInventoryOnlyLockForLiveDimensionChange() throws Exception {
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        String refresh=feature.substring(feature.indexOf("private static void refreshSession("),
+                feature.indexOf("private static void tick("));
+        int promote=refresh.indexOf("shouldCarrySettledRestoreAcrossLiveReplacement(");
+        int clearWatch=refresh.lastIndexOf("clearOffhandRestoreWatch();");
+        assertTrue(promote>=0&&clearWatch>promote);
+        assertTrue(refresh.contains("failedRestoreOwner=minecraft.player;"));
+        assertTrue(refresh.contains("failedRestoreOffhand=restoreWatchOriginal.copy();"));
+        assertTrue(refresh.contains("replacementRecoveryAt=clientTicks+RESTORE_GRACE_TICKS;"));
+        assertTrue(refresh.contains("replacementRecoveryAt=0;"));
+    }
+
+    @Test void respawnDropsOldAutoEatStateButLiveDimensionReplacementRetainsRecoveryLock() throws Exception {
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        String refresh=feature.substring(feature.indexOf("private static void refreshSession("),
+                feature.indexOf("private static void tick("));
+        assertTrue(refresh.contains("sessionPlayer!=null&&sessionPlayer.getHealth()<=0.0F"));
+        assertTrue(refresh.contains("if(respawnBoundary)"));
+        assertTrue(refresh.contains("clearOffhandRestoreWatch();"));
+        assertTrue(refresh.contains("clearFailedRestore();"));
+        assertTrue(refresh.contains("clearFailedStaging();"));
+        assertTrue(refresh.contains("if(sameConnection&&!respawnBoundary)"));
+        assertTrue(refresh.contains("replacementRecoveryAt=0;"));
+        assertFalse(refresh.contains("if(respawnBoundary){\n            LocalPlayer player"));
+    }
+
     @Test void configIsRegisteredAndVisible() throws Exception {
         String configs=read("src/main/java/ddstweak/config/Configs.java");
         String screen=read("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
         assertTrue(configs.contains("AUTO_EAT=MalilibCompat.bool(\"autoEat\",false"));
-        assertTrue(configs.contains("AUTO_EAT_HUNGER_THRESHOLD"));
+        assertTrue(configs.contains("AUTO_EAT_HUNGER_THRESHOLD=MalilibCompat.integer(\"autoEatHungerThreshold\",19,1,19,true,TWEAKS_KEY)"));
         assertTrue(configs.contains("AUTO_EAT_NO_SLOWDOWN=MalilibCompat.bool(\"autoEatNoSlowdown\",false"));
         assertTrue(configs.contains("AUTO_EAT_FOOD_BLACKLIST"));
         assertTrue(configs.contains("\"minecraft:pufferfish\""));
@@ -46,7 +95,7 @@ final class SilentAutoEatContractTest {
         assertTrue(screen.contains("c.add(Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY)"));
         assertTrue(screen.contains("Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY,Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD"));
         assertTrue(feature.contains("Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY.getOptionListValue()"));
-        assertTrue(feature.contains("policy,isEligibleFood(offhand)"));
+        assertTrue(feature.contains("policy,candidate==-1"));
         assertTrue(feature.contains("private static final boolean STAGED_SERVER_ACK_READY=false;"));
         // An active transaction is not re-planned halfway through use.
         String preparation=feature.substring(feature.indexOf("private static void prepare("),
@@ -73,8 +122,8 @@ final class SilentAutoEatContractTest {
         int begin=feature.indexOf("private static int findFood(");
         int end=feature.indexOf("private static boolean isProtectedOffhand(",begin);
         String finder=feature.substring(begin,end);
-        int held=finder.indexOf("isEligibleFood(inventory.getItem(selected)))return selected;");
-        int offhand=finder.indexOf("if(isEligibleFood(offhand))return -1;");
+        int held=finder.indexOf("isCandidateFood(inventory.getItem(selected)))return selected;");
+        int offhand=finder.indexOf("if(isCandidateFood(offhand))return -1;");
         int rest=finder.indexOf("AutoEatExecutionPlanner.selectFoodSource(");
         assertTrue(begin>=0&&held>=0&&offhand>held&&rest>offhand,
                 "Held edible mainhand must win over offhand and every other food slot");
@@ -110,7 +159,7 @@ final class SilentAutoEatContractTest {
         assertTrue(rules.contains("if(preferHotbar)"));
         assertTrue(rules.contains("for(int i=0;i<9;i++)if(i!=selected&&eligible.test(i))return i;"));
         // The source is still validated by the real menu / existing blacklist.
-        assertTrue(feature.contains("SilentAutoEatCompat.menuSlot(player,index)>=0&&isEligibleFood(inventory.getItem(index))"));
+        assertTrue(feature.contains("SilentAutoEatCompat.menuSlot(player,index)>=0&&isCandidateFood(inventory.getItem(index))"));
         int begin=feature.indexOf("private static void selectMainhand(");
         int end=feature.indexOf("private static void swapToOffhand(",begin);
         String mainhand=feature.substring(begin,end);
@@ -127,7 +176,7 @@ final class SilentAutoEatContractTest {
         String rules=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEatRules.java");
         assertTrue(feature.contains("AutoEatExecutionPlanner.plan("));
         assertTrue(feature.contains("Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY.getOptionListValue()"));
-        assertTrue(feature.contains("policy,isEligibleFood(offhand)"));
+        assertTrue(feature.contains("policy,candidate==-1"));
         assertTrue(feature.contains("private static final boolean STAGED_SERVER_ACK_READY=false;"));
         assertTrue(feature.contains("path==AutoEatExecutionPlanner.Path.MAIN_HAND_STAGED"));
         assertTrue(feature.contains("&&!STAGED_SERVER_ACK_READY&&!experimental26StagingEnabled()"));
@@ -171,8 +220,8 @@ final class SilentAutoEatContractTest {
         String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
         String renderer=read("src/main/java/ddstweak/mixin/feature/silentautoeat/ItemInHandRendererMixin.java");
         assertTrue(feature.contains("public static boolean isAutomatedMainhandUse(LocalPlayer player)"));
-        assertTrue(feature.contains("owner==player&&state==State.MAIN_HAND_USING"));
-        assertTrue(feature.contains("player.isUsingItem()&&player.getUsedItemHand()==InteractionHand.MAIN_HAND"));
+        assertTrue(feature.contains("return state==State.MAIN_HAND_USING&&ownsUse(player);"));
+        assertTrue(feature.contains("player.getUseItem()!=activeUseStack"));
         assertTrue(feature.contains("return isPresentationActive(player)||isAutomatedMainhandUse(player);"));
         // The first-person consumer hides the pose, not actual LocalPlayer use.
         assertTrue(renderer.contains("SilentAutoEat.shouldHideUseAnimation((LocalPlayer)player)"));
@@ -253,18 +302,27 @@ final class SilentAutoEatContractTest {
         int end=feature.indexOf("private static boolean shouldStart(",tick);
         String pre=feature.substring(start,tick);
         String post=feature.substring(tick,end);
-        assertTrue(pre.indexOf("consumeManualHotbarScroll(minecraft)") <
-                pre.indexOf("if(state==State.IDLE"));
-        assertTrue(post.indexOf("consumeManualHotbarScroll(minecraft)") <
-                post.indexOf("if(state==State.IDLE"));
+        // Compare against the actual active-transaction gate and restart branch.
+        // 对比实际事务入口和重新启动分支，不匹配无关的关闭状态检查。
+        int preScroll=pre.indexOf("if(consumeManualHotbarScroll(minecraft))return;");
+        int preActive=pre.indexOf("if(state==State.IDLE||minecraft.player!=owner)return;");
+        int postScroll=post.indexOf("if(consumeManualHotbarScroll(minecraft))return;");
+        int postRestart=post.indexOf("if(shouldStart(minecraft))");
+        assertTrue(preScroll>=0&&preActive>preScroll,
+                "Wheel intent must be handled before active transaction processing");
+        assertTrue(postScroll>=0&&postRestart>postScroll,
+                "Wheel intent must be handled before a new transaction starts");
         assertTrue(feature.contains("overrideDeadlineTick=clientTicks+USER_OVERRIDE_TICKS;"));
         assertTrue(feature.contains("isWithinUserOverride(clientTicks,overrideDeadlineTick)"));
         int stop=feature.indexOf("private static void finishMainhand(");
         int stopEnd=feature.indexOf("private static boolean mainhandPath(",stop);
         String stopOwnedUse=feature.substring(stop,stopEnd);
-        assertTrue(stopOwnedUse.contains("interrupted&&state==State.MAIN_HAND_USING&&owner.isUsingItem()"));
-        assertTrue(stopOwnedUse.contains("owner.getUsedItemHand()==InteractionHand.MAIN_HAND"));
+        assertTrue(stopOwnedUse.contains("interrupted&&ownsUse(owner)"));
+        assertTrue(feature.contains("player.getUseItem()!=activeUseStack"));
         assertTrue(stopOwnedUse.contains("minecraft.gameMode.releaseUsingItem(owner);"));
+        assertTrue(feature.contains("minecraft.player.isCreative()&&state!=State.RESTORE_OFFHAND"));
+        assertTrue(feature.contains("state!=State.STAGED_RESTORE"));
+        assertTrue(feature.contains("player.isCreative(),player.canEat(false)"));
         assertFalse(stopOwnedUse.contains("interrupted&&mainhandSelectionOwned()"),
                 "Cancel the old Auto Eat use even when vanilla wheel already changed selected slot");
         // Input observation is passive; normal inventory/selection remains vanilla-owned.
@@ -326,11 +384,12 @@ final class SilentAutoEatContractTest {
         assertTrue(feature.contains("failedStagingOwner=owner;"));
         assertTrue(feature.contains("hasConfirmedStagingRecovery(player)"));
         assertTrue(feature.contains("index==sourceIndex||index==scratchIndex"));
-        assertTrue(feature.contains("||state!=State.IDLE&&stagingSwapSent"));
+        assertTrue(feature.contains("||state!=State.IDLE&&(stagingSwapSent||mainhandSelectedByAuto)"));
         assertTrue(feature.contains("if(stagingSwapSent||state==State.STAGED_SWAP){"));
         assertTrue(feature.contains("requestStageRestore(minecraft,true);"));
         assertTrue(feature.contains("if(mainhandSelectedByAuto&&mainhandSelectionOwned())"));
-        assertTrue(feature.contains("if(stagingSwapSent&&completed)completionObserved=true;"));
+        assertTrue(feature.contains("if(completed)observeUseEnd();"));
+        assertTrue(feature.contains("completionObserved=SilentAutoEatRules.confirmConsumed("));
         assertTrue(feature.contains("stagingSwapSent&&(!stagedSourceOwned()||!stagedScratchRecoverable())"));
         assertTrue(feature.contains("if(stagingSwapSent&&serverSlotEvidence.hasConflict())return false;"));
         assertTrue(feature.contains("if(serverSlotEvidence.hasConflict()){"));
@@ -340,7 +399,7 @@ final class SilentAutoEatContractTest {
         assertTrue(feature.contains("serverSlotEvidence.retainSourceDuringConsumption();"));
         assertTrue(evidenceSource.contains("void retainSourceDuringConsumption(){"));
         assertTrue(compat.contains("ContainerInput.SWAP"));
-        assertTrue(compat.contains("menu.containerId,sourceMenuSlot,scratchHotbar,ClickType.SWAP,player"));
+        assertTrue(compat.contains("sendOwnedClick(minecraft,player,menu,sourceMenuSlot,scratchHotbar,ClickType.SWAP)"));
         assertTrue(compat.contains("!MinecraftCompat.carried(menu,player).isEmpty()"));
         int stage=feature.indexOf("private static boolean preferSwapFreeHotbar(");
         int send=feature.indexOf("stagingSwapSent=true;",stage);
@@ -538,7 +597,8 @@ final class SilentAutoEatContractTest {
         // Restoration now uses an explicit ownership predicate with a bounded fail-closed path.
         // The truth table is covered by SilentAutoEatRulesTest#recoveryRejectsForeignOffhandState.
         assertTrue(feature.contains("canRestoreOwnedOffhand()"));
-        assertTrue(feature.contains("SilentAutoEatRules.canRestoreOffhand("));
+        assertTrue(feature.contains("return ownedFoodResult(owner.getOffhandItem());"));
+        assertTrue(feature.contains("SilentAutoEatRules.exactConsumedResult("));
         assertTrue(feature.contains("expireUnrestorableTransaction()"));
         assertTrue(feature.contains("hasConfirmedSwap()"));
         assertTrue(feature.contains("hasConfirmedFailedRestore(minecraft,player)"));
@@ -668,6 +728,54 @@ final class SilentAutoEatContractTest {
         assertTrue(preview.contains("ddstweak$projectLegacy12103PreviewHands"));
     }
 
+    @Test void externalInventoryClicksShareTheOwnedClickGateway() throws Exception {
+        String mixins=read("src/main/resources/dds-tweak.mixins.json");
+        String gate=read("src/main/java/ddstweak/mixin/feature/silentautoeat/GameModeInventoryClickMixin.java");
+        assertTrue(mixins.contains("feature.silentautoeat.GameModeInventoryClickMixin"));
+        assertTrue(gate.contains("handleContainerInput"));
+        assertTrue(gate.contains("handleInventoryMouseClick"));
+        assertTrue(gate.contains("SilentAutoEat.onInventoryClick("));
+        assertTrue(gate.contains("at=@At(\"HEAD\"),cancellable=true"));
+    }
+
+    @Test void offhandRestoreWatchesCorrectionsWithoutSendingAnotherClick() throws Exception {
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        int send=feature.indexOf("expectedRestoredSource=owner.getOffhandItem().copy();");
+        int watch=feature.indexOf("armOffhandRestoreWatch();",send);
+        int click=feature.indexOf("SilentAutoEatCompat.swapWithOffhand(",watch);
+        assertTrue(send>=0&&watch>send&&click>watch);
+        String correction=feature.substring(feature.indexOf("private static void rejectOffhandCorrection("),
+                feature.indexOf("private static void clearOffhandRestoreWatch("));
+        assertTrue(correction.contains("failedRestoreOwner=restoreWatchOwner;"));
+        assertFalse(correction.contains("swapWithOffhand("));
+        assertFalse(correction.contains("releaseUsingItem("));
+        assertTrue(feature.contains("if(restoreWatchSettled&&restoreWatchValid())return false;"));
+    }
+
+    @Test void consumeLifecycleIsReadOnlyAndUsesActualStackIdentity() throws Exception {
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        String lifecycle=read("src/main/java/ddstweak/mixin/feature/silentautoeat/LivingEntityUseMixin.java");
+        String mixins=read("src/main/resources/dds-tweak.mixins.json");
+        assertTrue(mixins.contains("feature.silentautoeat.LivingEntityUseMixin"));
+        assertTrue(lifecycle.contains("method=\"completeUsingItem\""));
+        assertTrue(lifecycle.contains("method=\"stopUsingItem\""));
+        assertFalse(lifecycle.contains("cancellable=true"));
+        assertTrue(feature.contains("player.getUseItem()!=activeUseStack"));
+        assertTrue(feature.contains("expectedRestoredSource=owner.getOffhandItem().copy();"));
+        assertTrue(feature.contains("ItemStack.matches(source,expectedRestoredSource)"));
+        assertTrue(feature.contains("if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}"));
+    }
+
+    @Test void actualWorldSwapKeyEventUsesTheTransactionGuard() throws Exception {
+        String input=read("src/main/java/ddstweak/mixin/feature/silentautoeat/MinecraftInputMixin.java");
+        String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
+        assertTrue(input.contains("Lnet/minecraft/client/KeyMapping;consumeClick()Z"));
+        assertTrue(input.contains("key==minecraft.options.keySwapOffhand"));
+        assertTrue(input.contains("SilentAutoEat.filterWorldSwapClick("));
+        assertTrue(feature.contains("SilentAutoEatRules.allowWorldKeyClick("));
+        assertTrue(feature.contains("()->onExplicitUse(minecraft)"));
+    }
+
     @Test void manualRightClickCannotExecuteAgainstTemporarySwappedItems() throws Exception {
         String feature=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEat.java");
         String input=read("src/main/java/ddstweak/mixin/feature/silentautoeat/MinecraftInputMixin.java");
@@ -726,9 +834,9 @@ final class SilentAutoEatContractTest {
         assertTrue(compat.contains("//#elseif MC == 11404"));
         assertTrue(compat.contains("if(inventoryIndex(player,menu.slots.get(i))==40)"));
         assertTrue(compat.contains("!MinecraftCompat.carried(menu,player).isEmpty()"));
-        assertTrue(compat.contains("menu.containerId,menuSlot,0,ClickType.PICKUP,player)"));
-        assertTrue(compat.contains("menu.containerId,offhandSlot,0,ClickType.PICKUP,player)"));
-        assertTrue(compat.contains("menu.containerId,menuSlot,40,ClickType.SWAP,player"));
+        assertTrue(compat.contains("sendOwnedClick(minecraft,player,menu,menuSlot,0,ClickType.PICKUP)"));
+        assertTrue(compat.contains("sendOwnedClick(minecraft,player,menu,offhandSlot,0,ClickType.PICKUP)"));
+        assertTrue(compat.contains("sendOwnedClick(minecraft,player,menu,menuSlot,40,ClickType.SWAP)"));
         assertFalse(compat.contains("inventory(player).setItem("));
     }
     @Test void legacy12001InventoryAvatarPreviewGetsOffhandProjection() throws Exception {
@@ -835,9 +943,9 @@ final class SilentAutoEatContractTest {
             assertFalse(mixin.contains("@Redirect("),mixinName);
             assertTrue(mixin.contains("original.call("),mixinName);
         }
-        // The input redirect is deliberately not a visual presentation hook.
+        // The input operation also composes with other use-state hooks.
         String input=read("src/main/java/ddstweak/mixin/feature/silentautoeat/MinecraftInputMixin.java");
-        assertTrue(input.contains("@Redirect("));
+        assertTrue(input.contains("@WrapOperation("));
         assertTrue(input.contains("method=\"handleKeybinds\""));
         assertTrue(input.contains("releaseUsingItem"));
         String projection=read("src/main/java/ddstweak/feature/silentautoeat/SilentAutoEatPresentation.java");

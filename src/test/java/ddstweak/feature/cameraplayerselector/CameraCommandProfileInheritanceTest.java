@@ -22,6 +22,49 @@ final class CameraCommandProfileInheritanceTest {
         assertEquals("/tp {player}",next.get(CameraCommandProfile.Action.PLAYER_TP));
     }
 
+    @Test void legacyAutoMigratesLazilyWithoutPinningNewCrossServerField(){
+        CameraCommandProfile.Action direct=CameraCommandProfile.Action.PLAYER_DIRECT_TP;
+        CameraCommandProfile.Action cross=CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP;
+        JsonObject global=new JsonObject();
+        global.addProperty(direct.key,"auto");
+        JsonObject local=new JsonObject();
+        CameraCommandProfile inherited=CameraCommandProfileStore.merge(global,local);
+        assertEquals("/tp {player}",inherited.get(direct));
+        assertFalse(inherited.overrides(direct));
+        assertEquals("/xtp {player}",inherited.get(cross));
+        assertFalse(inherited.overrides(cross));
+        local.addProperty(direct.key,"auto");
+        CameraCommandProfile migrated=CameraCommandProfileStore.merge(global,local);
+        assertTrue(migrated.overrides(direct));
+        assertEquals("/tp {player}",CameraCommandProfileStore.serializeOverrides(migrated).get(direct.key).getAsString());
+        assertFalse(CameraCommandProfileStore.serializeOverrides(migrated).has(cross.key));
+        assertEquals("auto",local.get(direct.key).getAsString()); // Input data is not rewritten on load.
+    }
+
+    @Test void explicitLegacyTemplatesAndEmptyOverridesArePreserved(){
+        CameraCommandProfile.Action direct=CameraCommandProfile.Action.PLAYER_DIRECT_TP;
+        CameraCommandProfile.Action cross=CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP;
+        JsonObject global=new JsonObject();
+        global.addProperty(direct.key,"/tp {player}");
+        global.addProperty(cross.key,"/custom {player}");
+        JsonObject local=new JsonObject();
+        for(String value:new String[]{"/tp {player}","/xtp {player}","!!tp {player}",""}){
+            local.addProperty(direct.key,value);
+            CameraCommandProfile profile=CameraCommandProfileStore.merge(global,local);
+            assertTrue(profile.overrides(direct));
+            assertEquals(value,profile.get(direct));
+            assertEquals("/custom {player}",profile.get(cross));
+            assertFalse(profile.overrides(cross));
+        }
+        local.addProperty(cross.key,"");
+        CameraCommandProfile profile=CameraCommandProfileStore.merge(global,local);
+        assertTrue(profile.overrides(cross));
+        assertNull(profile.renderPlayer(cross,"Steve"));
+        profile.restore(cross,CameraCommandProfileStore.merge(global,null));
+        assertFalse(profile.overrides(cross));
+        assertEquals("/custom {player}",profile.get(cross));
+    }
+
     @Test void explicitEmptyStringDisablesInsteadOfInheriting(){
         JsonObject global=new JsonObject();
         global.addProperty("playerFollow","/c follow {player}");

@@ -31,7 +31,6 @@ public final class GuiIconRenderer {
     public static final String RESET = "rule_reset";
     public static final String PLAN_EDIT = "rule_plan_edit";
     public static final String PLAN_DELETE = "rule_plan_delete";
-    public static final String VANILLA_SEARCH = "icon/search";
 
     private GuiIconRenderer() {}
 
@@ -48,8 +47,8 @@ public final class GuiIconRenderer {
             String icon,int x,int y,int width,int height,int tint){
         if(width<=0||height<=0)return true;
         //#if MC >= 12002
-        String namespace=VANILLA_SEARCH.equals(icon)?"minecraft":"dds-tweak";
-        String path=VANILLA_SEARCH.equals(icon)?icon:"carpet/"+icon;
+        String namespace="dds-tweak";
+        String path="carpet/"+icon;
         //#if MC >= 12111
         Identifier sprite=Identifier.fromNamespaceAndPath(namespace,path);
         //#elseif MC >= 12101
@@ -66,7 +65,6 @@ public final class GuiIconRenderer {
         //#endif
         return true;
         //#else
-        //$$ if(VANILLA_SEARCH.equals(icon))return false;
         //$$ ScreenRenderCompat.blitTintedResource(graphics,"dds-tweak",
         //$$         "textures/gui/sprites/carpet/"+icon+".png",
         //$$         x,y,0,0,width,height,64,64,tint);

@@ -1,9 +1,14 @@
 package ddstweak.feature.cameraplayerselector;
 
+import ddstweak.config.Configs;
 import ddstweak.feature.dropconfirmation.ItemRegistryCompat;
 import ddstweak.integration.dds.playerinventory.PlayerInventoryTargetType;
 import ddstweak.platform.minecraft.MinecraftCompat;
 import ddstweak.platform.minecraft.ScreenRenderCompat;
+//#if MC >= 12106
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+//#endif
 //#if MC >= 260100
 //$$ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //#elseif MC >= 12000
@@ -28,7 +33,8 @@ import java.util.*;
  * 展示相机指令可选的玩家与目的地。
  */
 public final class CameraPlayerSelectorScreen extends Screen {
-    private static final int SLOT=22,ICON=16,GAP=3,PEEK=6,ROW_H=25,MAX_VISIBLE=5;
+    private static final int SLOT=CameraPlayerRowLayout.SLOT,ICON=16,GAP=CameraPlayerRowLayout.GAP,PEEK=CameraPlayerRowLayout.PEEK,MAX_DESTINATION_VISIBLE=5;
+    private static final float NAME_SCALE=0.75F;
     // Anchors calibrated from the 4K reference using Minecraft GUI units, not screenshot pixels.
     private static final int DIMENSION_Y=27,FAKE_Y=70,REAL_Y=116,SOLO_PLAYER_Y=93;
     private static final int DESTINATION_Y=163,ACTION_Y=200;
@@ -77,7 +83,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
             ItemStack stack=found.get(destination.iconId());
             destinationIcons.put(destination.id(),stack==null||stack.isEmpty()?DEFAULT_DESTINATION_ICON:stack);
         }
-        destinationOffset=clampOffset(destinationOffset,destinations.size(),Math.max(0,layout().capacity-1));
+        destinationOffset=clampOffset(destinationOffset,destinations.size(),Math.max(0,layout().destinationCapacity-1));
     }
 
     //#if MC >= 260100
@@ -115,7 +121,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
         CameraBackground.draw(graphics,width,height,l.top-8,l.top+CameraBackground.NAV_HEIGHT+8);
         centered(graphics,tr("dds-tweak.camera.title"),width/2,l.top,0xFFFFFFFF);
         CameraBackground.drawNavigationRules(graphics,width,l.top);
-        int panelLeft=(width-Math.min(360,width-16))/2;
+        int panelLeft=l.panelLeft;
         groupLabel(graphics,"dds-tweak.camera.group.dimension",panelLeft,l.dimensionY);
         if(!fake.isEmpty())groupLabel(graphics,"dds-tweak.camera.group.fake",panelLeft,l.fakeY);
         if(!realRow.isEmpty())groupLabel(graphics,"dds-tweak.camera.group.real",panelLeft,l.realY);
@@ -129,7 +135,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
                 new ItemStack[]{CAMERA,BACK,SETTINGS});
 
         quickOverlay.render(graphics,font,width,l.actionY,mouseX,mouseY);
-        List<Component> quickTip=quickOverlay.tooltip(width,l.actionY,mouseX,mouseY);
+        List<CameraTooltipLine> quickTip=quickOverlay.tooltip(width,l.actionY,mouseX,mouseY);
         renderTooltip(graphics,mouseX,mouseY,quickTip!=null?quickTip:tooltip(mouseX,mouseY,l));
     }
 
@@ -184,7 +190,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
         for(int local=0;local<count;local++){
             CameraPlayerEntry entry=list.get(startIndex+local);
             int x=start+local*(SLOT+GAP);
-            boolean hover=inside(mouseX,mouseY,x,y,SLOT,SLOT);
+            boolean hover=inside(mouseX,mouseY,x,y,SLOT,l.playerHeight);
             boolean online=CameraSelectorCompat.online(minecraft,entry.uuid);
             if(hover)CameraSlotRender.fill(graphics,x,y,SLOT,SLOT,0x38000000);
             PlayerInfo info=online?CameraSelectorCompat.info(minecraft,entry.uuid):null;
@@ -198,6 +204,11 @@ public final class CameraPlayerSelectorScreen extends Screen {
             if(entry.type==PlayerInventoryTargetType.UNKNOWN){
                 ScreenRenderCompat.fill(graphics,x+SLOT-8,y+1,x+SLOT-1,y+9,0xCC202020);
                 centered(graphics,"?",x+SLOT-4,y+1,0xFFFFD45A);
+            }
+            if(l.showNames){
+                String name=CameraPlayerRowLayout.fitName(entry.name,(int)((SLOT+GAP-2)/NAME_SCALE),font::width);
+                int nameWidth=(int)Math.ceil(font.width(name)*NAME_SCALE);
+                ScreenRenderCompat.scaledText(graphics,font,name,x+(SLOT-nameWidth)/2,y+SLOT+1,0xFFE6E6E6,NAME_SCALE);
             }
             if(hover)hoveredX=x;
         }
@@ -216,7 +227,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
             //$$ Object graphics,
             //#endif
             int mouseX,int mouseY,Layout l){
-        int visibleCapacity=Math.max(0,l.capacity-1);
+        int visibleCapacity=Math.max(0,l.destinationCapacity-1);
         int startIndex=clampOffset(destinationOffset,destinations.size(),visibleCapacity);
         int count=Math.min(visibleCapacity,Math.max(0,destinations.size()-startIndex));
         int start=centeredStart(l,count+1);
@@ -288,7 +299,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
         if(stack!=null&&!stack.isEmpty())ScreenRenderCompat.item(graphics,stack,x+(SLOT-16)/2,y+(SLOT-16)/2);
     }
 
-    /** Use the same vanilla tooltip pipeline as fake-player inventory action buttons. */
+    /** Keep vanilla mouse-relative positioning while styling Camera tooltip rows. */
     private void renderTooltip(
             //#if MC >= 260100
             //$$ GuiGraphicsExtractor graphics,
@@ -299,18 +310,67 @@ public final class CameraPlayerSelectorScreen extends Screen {
             //#else
             //$$ Object graphics,
             //#endif
-            int mouseX,int mouseY,List<Component> lines){
+            int mouseX,int mouseY,List<CameraTooltipLine> lines){
         if(lines==null||lines.isEmpty())return;
+        boolean hasBody=lines.stream().anyMatch(line->line.kind!=CameraTooltipLine.Kind.TITLE
+                &&line.kind!=CameraTooltipLine.Kind.SPACER);
+        if(hasBody){
+            //#if MC >= 12106
+            CameraTooltipContentComponent content=new CameraTooltipContentComponent(lines,font);
+            if(content.getHeight(font)+8<=height){
+                graphics.nextStratum();
+                List<ClientTooltipComponent> components=Collections.singletonList(content);
+                //#if MC >= 260300
+                //$$ graphics.tooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null,false);
+                //#elseif MC >= 260100
+                //$$ graphics.tooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
+                //#else
+                graphics.renderTooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
+                //#endif
+                return;
+            }
+            //#endif
+        }
+
+        List<Component> legacy=CameraTooltipDivider.legacyComponents(lines);
+        //#if MC < 12106
+        //$$ if(hasBody&&legacy.size()>1){
+            //$$ int bodyWidth=CameraTooltipDivider.bodyWidth(legacy,font::width);
+            //$$ if(bodyWidth>0){
+                //#if MC == 11605
+                //$$ renderComponentTooltip(graphics,legacy,mouseX,mouseY);
+                //$$ CameraTooltipDivider.drawLegacyRule(graphics,font,legacy,mouseX,mouseY,width,height);
+                //$$ return;
+                //#elseif MC >= 11700 && MC < 11800
+                //$$ renderTooltip(graphics,legacy,Optional.empty(),mouseX,mouseY);
+                //$$ CameraTooltipDivider.drawLegacyRule(graphics,font,legacy,mouseX,mouseY,width,height);
+                //$$ return;
+                //#elseif MC >= 11800 && MC < 12106
+                //#if MC >= 12000
+                //$$ graphics.renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>of(new CameraTooltipRuleComponent(bodyWidth)),mouseX,mouseY);
+                //#else
+                //$$ renderTooltip(graphics,legacy,Optional.of(new CameraTooltipRuleComponent(bodyWidth)),mouseX,mouseY);
+                //#endif
+                //$$ return;
+                //#endif
+            //$$ }
+        //$$ }
+        //#endif
         //#if MC >= 260100
-        //$$ graphics.setTooltipForNextFrame(font,lines,Optional.empty(),mouseX,mouseY);
+        //$$ graphics.setTooltipForNextFrame(font,legacy,Optional.empty(),mouseX,mouseY);
+        //#elseif MC >= 12106
+        List<ClientTooltipComponent> fallbackComponents=new ArrayList<>();
+        for(Component line:legacy)fallbackComponents.add(ClientTooltipComponent.create(line.getVisualOrderText()));
+        graphics.nextStratum();
+        graphics.renderTooltip(font,fallbackComponents,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
         //#elseif MC >= 12000
-        graphics.setTooltipForNextFrame(font,lines,Optional.empty(),mouseX,mouseY);
+        //$$ graphics.renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>empty(),mouseX,mouseY);
         //#elseif MC >= 11700
-        //$$ renderTooltip(graphics,lines,Optional.empty(),mouseX,mouseY);
+        //$$ renderTooltip(graphics,legacy,Optional.empty(),mouseX,mouseY);
         //#elseif MC >= 11600
-        //$$ renderComponentTooltip(graphics,lines,mouseX,mouseY);
+        //$$ renderComponentTooltip(graphics,legacy,mouseX,mouseY);
         //#else
-        //$$ List<String> legacy=new ArrayList<>();for(Component line:lines)legacy.add(line.getString());renderTooltip(legacy,mouseX,mouseY);
+        //$$ List<String> oldLines=new ArrayList<>();for(Component line:legacy)oldLines.add(line.getColoredString());renderTooltip(oldLines,mouseX,mouseY);
         //#endif
     }
 
@@ -350,10 +410,9 @@ public final class CameraPlayerSelectorScreen extends Screen {
         if(entry==null)entry=playerAt(mouseX,mouseY,l,realRow,realOffset,l.realY);
         if(entry!=null){
             if(!CameraSelectorCompat.matchesSnapshot(minecraft,entry))return left||right;
-            CameraCommandProfile.Action input=left
-                    ?(CameraSelectorCompat.shiftDown(minecraft)?CameraCommandProfile.Action.PLAYER_DIRECT_TP:CameraCommandProfile.Action.PLAYER_TP)
-                    :CameraCommandProfile.Action.PLAYER_FOLLOW;
-            boolean sent=(left||right)&&CameraSelectorCompat.sendPlayer(minecraft,profile,input,entry.name);
+            CameraCommandProfile.Action input=CameraCommandProfile.playerAction(left,right,
+                    CameraSelectorCompat.shiftDown(minecraft),MinecraftCompat.altDown(minecraft),MinecraftCompat.controlDown(minecraft));
+            boolean sent=input!=null&&CameraSelectorCompat.sendPlayer(minecraft,profile,input,entry.name);
             if(sent)CameraPlayerSelectorFeature.finishAction(this);
             return left||right;
         }
@@ -399,28 +458,28 @@ public final class CameraPlayerSelectorScreen extends Screen {
         if(amount==0)return false;
         Layout l=layout();
         if(quickOverlay.scroll(width,l.actionY,mouseX,mouseY,amount))return true;
-        if(!fake.isEmpty()&&inside(mouseX,mouseY,l.contentX,l.fakeY,l.contentW,SLOT)){
+        if(!fake.isEmpty()&&inside(mouseX,mouseY,l.contentX,l.fakeY,l.contentW,l.playerHeight)){
             fakeOffset=step(fakeOffset,fake.size(),l.capacity,amount);
             return true;
         }
-        if(!realRow.isEmpty()&&inside(mouseX,mouseY,l.contentX,l.realY,l.contentW,SLOT)){
+        if(!realRow.isEmpty()&&inside(mouseX,mouseY,l.contentX,l.realY,l.contentW,l.playerHeight)){
             realOffset=step(realOffset,realRow.size(),l.capacity,amount);
             return true;
         }
-        if(inside(mouseX,mouseY,l.contentX,l.destinationY,l.contentW,SLOT)){
-            destinationOffset=step(destinationOffset,destinations.size(),Math.max(0,l.capacity-1),amount);
+        if(inside(mouseX,mouseY,(width-rowWidth(l.destinationCapacity))/2,l.destinationY,rowWidth(l.destinationCapacity),SLOT)){
+            destinationOffset=step(destinationOffset,destinations.size(),Math.max(0,l.destinationCapacity-1),amount);
             return true;
         }
         return false;
     }
 
-    private List<Component> tooltip(double mouseX,double mouseY,Layout l){
+    private List<CameraTooltipLine> tooltip(double mouseX,double mouseY,Layout l){
         int dimension=fixedIndex(mouseX,mouseY,l,l.dimensionY,3);
         if(dimension>=0){
             String key=dimension==0?"dds-tweak.camera.dimension.overworld":dimension==1?"dds-tweak.camera.dimension.nether":"dds-tweak.camera.dimension.end";
             String id=dimension==0?"minecraft:overworld":dimension==1?"minecraft:the_nether":"minecraft:the_end";
-            List<Component> lines=new ArrayList<>();
-            lines.add(MinecraftCompat.translatable(key));
+            List<CameraTooltipLine> lines=new ArrayList<>();
+            lines.add(CameraTooltipLine.title(MinecraftCompat.translatable(key)));
             appendActionTip(lines,CameraCommandProfile.Action.DIMENSION,
                     profile.renderDimension(CameraCommandProfile.Action.DIMENSION,id),"left");
             return lines;
@@ -428,34 +487,45 @@ public final class CameraPlayerSelectorScreen extends Screen {
         CameraPlayerEntry entry=playerAt(mouseX,mouseY,l,fake,fakeOffset,l.fakeY);
         if(entry==null)entry=playerAt(mouseX,mouseY,l,realRow,realOffset,l.realY);
         if(entry!=null){
-            List<Component> lines=new ArrayList<>();
-            lines.add(MinecraftCompat.literal(entry.name));
+            List<CameraTooltipLine> lines=new ArrayList<>();
+            lines.add(CameraTooltipLine.title(MinecraftCompat.literal(entry.name)));
             if(entry.type==PlayerInventoryTargetType.UNKNOWN)
-                lines.add(MinecraftCompat.grayTranslatable("dds-tweak.camera.identity.unknown"));
+                lines.add(CameraTooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.camera.identity.unknown")));
             for(CameraCommandProfile.Action action:new CameraCommandProfile.Action[]{
                     CameraCommandProfile.Action.PLAYER_TP,CameraCommandProfile.Action.PLAYER_FOLLOW,
-                    CameraCommandProfile.Action.PLAYER_DIRECT_TP}){
+                    CameraCommandProfile.Action.PLAYER_DIRECT_TP,CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP}){
+                String command=profile.renderPlayer(action,entry.name);
+                if(command==null)continue;
                 String mouse=action==CameraCommandProfile.Action.PLAYER_TP?"left"
-                        :action==CameraCommandProfile.Action.PLAYER_FOLLOW?"right":"shiftLeft";
-                appendActionTip(lines,action,profile.renderPlayer(action,entry.name),mouse);
+                        :action==CameraCommandProfile.Action.PLAYER_FOLLOW?"right"
+                        :action==CameraCommandProfile.Action.PLAYER_DIRECT_TP?"altLeft":"ctrlLeft";
+                lines.add(CameraTooltipLine.spacer());
+                appendActionTip(lines,action,command,mouse);
+                if(!profile.playerActionAvailable(action,CameraSelectorCompat.supportsCrossServerTeleport(minecraft))){
+                    lines.set(lines.size()-2,CameraTooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.camera.tooltip.gesture",
+                            MinecraftCompat.grayTranslatable("dds-tweak.camera.tooltip.mouse."+mouse),
+                            MinecraftCompat.grayTranslatable(profile.labelKey(action)))));
+                    lines.set(lines.size()-1,CameraTooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)+" · "+
+                            tr("dds-tweak.camera.tooltip.xtpUnavailable"))));
+                }
             }
             return lines;
         }
         CameraDestination destination=destinationAt(mouseX,mouseY,l);
         if(destination!=null){
-            List<Component> lines=new ArrayList<>();
-            lines.add(MinecraftCompat.literal(destination.name()));
-            lines.add(MinecraftCompat.grayLiteral(destination.dimension()+" · "+CameraSelectorCompat.coordinateText(destination)));
+            List<CameraTooltipLine> lines=new ArrayList<>();
+            lines.add(CameraTooltipLine.title(MinecraftCompat.literal(destination.name())));
+            lines.add(CameraTooltipLine.description(MinecraftCompat.grayLiteral(destination.dimension()+" · "+CameraSelectorCompat.coordinateText(destination))));
             appendActionTip(lines,CameraCommandProfile.Action.DESTINATION,profile.renderDestination(destination),"left");
-            lines.add(MinecraftCompat.grayTranslatable("dds-tweak.camera.destination.edit_help"));
+            lines.add(CameraTooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.camera.destination.edit_help")));
             return lines;
         }
         if(addDestinationAt(mouseX,mouseY,l))
-            return Collections.singletonList(MinecraftCompat.translatable("dds-tweak.camera.destination.add"));
+            return Collections.singletonList(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.destination.add")));
         int action=fixedIndex(mouseX,mouseY,l,l.actionY,3);
         if(action==0){
-            List<Component> lines=new ArrayList<>();
-            lines.add(MinecraftCompat.translatable("dds-tweak.camera.title"));
+            List<CameraTooltipLine> lines=new ArrayList<>();
+            lines.add(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.title")));
             CameraCommandProfile.Action left=profile.mode==CameraCommandProfile.Mode.TOGGLE
                     ?CameraCommandProfile.Action.TOGGLE:CameraCommandProfile.Action.ENTER;
             appendActionTip(lines,left,profile.render(left),"left");
@@ -465,24 +535,24 @@ public final class CameraPlayerSelectorScreen extends Screen {
             return lines;
         }
         if(action==1){
-            List<Component> lines=new ArrayList<>();
-            lines.add(MinecraftCompat.translatable("dds-tweak.camera.action.back"));
+            List<CameraTooltipLine> lines=new ArrayList<>();
+            lines.add(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.action.back")));
             appendActionTip(lines,CameraCommandProfile.Action.BACK,
                     profile.render(CameraCommandProfile.Action.BACK),"left");
             return lines;
         }
         if(action==2)
-            return Collections.singletonList(MinecraftCompat.translatable("dds-tweak.camera.command.settings"));
+            return Collections.singletonList(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.command.settings")));
         return null;
     }
 
-    private void appendActionTip(List<Component> lines,CameraCommandProfile.Action action,String command,String mouse){
+    private void appendActionTip(List<CameraTooltipLine> lines,CameraCommandProfile.Action action,String command,String mouse){
         // Show every configured operation; server authorization is checked on execution.
         if(command==null)return;
-        lines.add(MinecraftCompat.translatable("dds-tweak.camera.tooltip.gesture",
-                MinecraftCompat.translatable("dds-tweak.camera.tooltip.mouse."+mouse),
-                MinecraftCompat.translatable("dds-tweak.camera.command.short."+action.key)));
-        lines.add(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)));
+        lines.add(CameraTooltipLine.description(MinecraftCompat.translatable("dds-tweak.camera.tooltip.gesture",
+                CameraTooltipDivider.shortcut(MinecraftCompat.translatable("dds-tweak.camera.tooltip.mouse."+mouse)),
+                MinecraftCompat.translatable(profile.labelKey(action)))));
+        lines.add(CameraTooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command))));
     }
 
     private CameraPlayerEntry playerAt(double mouseX,double mouseY,Layout l,List<CameraPlayerEntry> list,int offset,int y){
@@ -490,12 +560,12 @@ public final class CameraPlayerSelectorScreen extends Screen {
         int count=Math.min(l.capacity,Math.max(0,list.size()-startIndex));
         if(count<=0)return null;
         int start=centeredStart(l,count);
-        for(int local=0;local<count;local++)if(inside(mouseX,mouseY,start+local*(SLOT+GAP),y,SLOT,SLOT))return list.get(startIndex+local);
+        for(int local=0;local<count;local++)if(inside(mouseX,mouseY,start+local*(SLOT+GAP),y,SLOT,l.playerHeight))return list.get(startIndex+local);
         return null;
     }
 
     private CameraDestination destinationAt(double mouseX,double mouseY,Layout l){
-        int visibleCapacity=Math.max(0,l.capacity-1);
+        int visibleCapacity=Math.max(0,l.destinationCapacity-1);
         int startIndex=clampOffset(destinationOffset,destinations.size(),visibleCapacity);
         int count=Math.min(visibleCapacity,Math.max(0,destinations.size()-startIndex));
         int start=centeredStart(l,count+1);
@@ -504,7 +574,7 @@ public final class CameraPlayerSelectorScreen extends Screen {
     }
 
     private boolean addDestinationAt(double mouseX,double mouseY,Layout l){
-        int visibleCapacity=Math.max(0,l.capacity-1);
+        int visibleCapacity=Math.max(0,l.destinationCapacity-1);
         int startIndex=clampOffset(destinationOffset,destinations.size(),visibleCapacity);
         int count=Math.min(visibleCapacity,Math.max(0,destinations.size()-startIndex));
         int start=centeredStart(l,count+1),x=start+count*(SLOT+GAP);
@@ -520,21 +590,31 @@ public final class CameraPlayerSelectorScreen extends Screen {
     private Layout layout(){
         int largest=Math.max(3,Math.max(fake.size(),Math.max(realRow.size(),destinations.size()+1)));
         int maxByWidth=Math.max(1,(width-8+GAP)/(SLOT+GAP));
-        int capacity=Math.max(1,Math.min(Math.min(MAX_VISIBLE,largest),maxByWidth));
+        int destinationCapacity=Math.max(1,Math.min(Math.min(MAX_DESTINATION_VISIBLE,largest),maxByWidth));
+        int desiredPlayers=Math.min(CameraPlayerRowLayout.MAX_PLAYERS,Math.max(3,Math.max(fake.size(),realRow.size())));
+        int labelWidth=0;
+        if(font!=null){
+            for(String group:new String[]{"dimension","fake","real","destination"})
+                labelWidth=Math.max(labelWidth,font.width(tr("dds-tweak.camera.group."+group)));
+        }
+        int panelLeft=CameraPlayerRowLayout.panelLeft(width,labelWidth,desiredPlayers);
+        int capacity=CameraPlayerRowLayout.capacity(width,panelLeft,labelWidth,desiredPlayers);
+        boolean showNames=Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES.getBooleanValue();
+        int playerHeight=SLOT+(showNames?10:0);
         int contentW=rowWidth(capacity);
         int contentX=(width-contentW)/2;
         int top=CameraBackground.navigationTop(height);
         boolean both=!fake.isEmpty()&&!realRow.isEmpty();
         int fakeY=top+(both?FAKE_Y:SOLO_PLAYER_Y);
         int realY=top+(both?REAL_Y:SOLO_PLAYER_Y);
-        return new Layout(top,contentX,contentW,capacity,
+        return new Layout(top,contentX,contentW,capacity,destinationCapacity,panelLeft,showNames,playerHeight,
                 top+DIMENSION_Y,fakeY,realY,top+DESTINATION_Y,top+ACTION_Y);
     }
 
-    private static int rowWidth(int count){return count<=0?0:count*SLOT+(count-1)*GAP;}
-    private static int centeredStart(Layout l,int count){return l.contentX+(l.contentW-rowWidth(count))/2;}
+    private static int rowWidth(int count){return CameraPlayerRowLayout.rowWidth(count);}
+    private int centeredStart(Layout l,int count){return (width-rowWidth(count))/2;}
     private static int clampOffset(int offset,int size,int capacity){return capacity<=0?0:Math.max(0,Math.min(Math.max(0,size-capacity),offset));}
-    private static int step(int current,int size,int capacity,double amount){if(capacity<=0)return 0;int max=Math.max(0,size-capacity);return Math.max(0,Math.min(max,current+(amount<0?1:-1)));}
+    private static int step(int current,int size,int capacity,double amount){if(capacity<=0)return 0;int max=Math.max(0,size-capacity);return Math.max(0,Math.min(max,clampOffset(current,size,capacity)+(amount<0?1:-1)));}
     private static boolean inside(double x,double y,int left,int top,int width,int height){return x>=left&&x<left+width&&y>=top&&y<top+height;}
 
     private void text(
@@ -564,9 +644,11 @@ public final class CameraPlayerSelectorScreen extends Screen {
     private static String tr(String key,Object...args){return MinecraftCompat.translatable(key,args).getString();}
 
     private static final class Layout {
-        final int top,contentX,contentW,capacity,dimensionY,fakeY,realY,destinationY,actionY;
-        Layout(int top,int contentX,int contentW,int capacity,int dimensionY,int fakeY,int realY,int destinationY,int actionY){
+        final int top,contentX,contentW,capacity,destinationCapacity,panelLeft,playerHeight,dimensionY,fakeY,realY,destinationY,actionY;
+        final boolean showNames;
+        Layout(int top,int contentX,int contentW,int capacity,int destinationCapacity,int panelLeft,boolean showNames,int playerHeight,int dimensionY,int fakeY,int realY,int destinationY,int actionY){
             this.top=top;this.contentX=contentX;this.contentW=contentW;this.capacity=capacity;
+            this.destinationCapacity=destinationCapacity;this.panelLeft=panelLeft;this.showNames=showNames;this.playerHeight=playerHeight;
             this.dimensionY=dimensionY;this.fakeY=fakeY;this.realY=realY;this.destinationY=destinationY;this.actionY=actionY;
         }
     }

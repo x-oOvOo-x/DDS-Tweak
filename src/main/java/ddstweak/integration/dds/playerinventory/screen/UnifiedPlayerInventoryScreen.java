@@ -29,6 +29,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+//#if MC >= 260102
+//$$ import net.minecraft.world.inventory.ContainerInput;
+//#else
+import net.minecraft.world.inventory.ClickType;
+//#endif
 import java.util.*;
 import java.util.function.BooleanSupplier;
 
@@ -289,10 +296,122 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //#endif
     }
 
+    /**
+     * Handle the menu's native QUICK_MOVE gesture for equipment transfer.
+     * Shift+左键由容器屏幕解析为 QUICK_MOVE；在这里按真实菜单槽位处理，
+     * 不再依赖鼠标坐标、按钮编号或事件修饰键的二次判断。
+     */
+    public boolean ddsTweak$tryManualEquipmentQuickMove(int sourceId){
+        if(menu.kind()!=PlayerInventoryKind.INVENTORY
+                ||menu.targetType()==PlayerInventoryTargetType.REAL
+                ||menu.context().targetState()==PlayerInventoryTargetState.OFFLINE
+                ||minecraft.player==null||minecraft.gameMode==null
+                ||minecraft.player.containerMenu!=menu
+                ||!MinecraftCompat.carried(menu,minecraft.player).isEmpty()
+                ||sourceId<0||sourceId>=menu.slots.size())return false;
+
+        Slot source=menu.getSlot(sourceId);
+        if(!source.hasItem()||!source.mayPickup(minecraft.player))return false;
+
+        PlayerInventorySlotRole role=menu.slotRole(sourceId);
+        ItemStack stack=source.getItem();
+        int destinationId=-1;
+        boolean equipping=PlayerInventorySlotPolicy.isQuickEquipSourceRole(role);
+        if(equipping){
+            destinationId=PlayerInventorySlotPolicy.equipmentMenuSlot(
+                    menu.context().layoutId(),equipmentIndex(stack));
+            if(destinationId<0||destinationId>=menu.slots.size()
+                    ||menu.slotRole(destinationId)!=PlayerInventorySlotRole.EQUIPMENT)return false;
+            Slot destination=menu.getSlot(destinationId);
+            if(destination.hasItem()||!destination.mayPlace(stack))return false;
+        }else if(role==PlayerInventorySlotRole.EQUIPMENT){
+            // Unequip to the viewing player's own inventory, never to a control slot.
+            for(int id=menu.viewerMainStart();id<menu.viewerEnd();id++){
+                PlayerInventorySlotRole viewerRole=menu.slotRole(id);
+                if(viewerRole!=PlayerInventorySlotRole.VIEWER_MAIN
+                        &&viewerRole!=PlayerInventorySlotRole.VIEWER_HOTBAR)continue;
+                Slot candidate=menu.getSlot(id);
+                if(!candidate.hasItem()&&candidate.mayPlace(stack)){
+                    destinationId=id;
+                    break;
+                }
+            }
+            if(destinationId<0)return false;
+        }else return false;
+
+        boolean returnRemainder=equipping&&stack.getCount()>1;
+        if(TRACE)TRACE_LOG.info("quick_equip_transfer source={} target={} role={} equip={} layout={} item_count={}",
+                sourceId,destinationId,role,equipping,menu.context().layoutId(),stack.getCount());
+        // Use the same vanilla PICKUP packet path as the existing direct-transfer adapter.
+        pickup(sourceId,0);
+        pickup(destinationId,returnRemainder?1:0);
+        if(returnRemainder)pickup(sourceId,0);
+        return true;
+    }
+
+    private int equipmentIndex(ItemStack stack){
+        if(stack.getItem()==Items.SHIELD)return 4;
+        net.minecraft.world.entity.EquipmentSlot slot=
+                MinecraftCompat.equipmentSlotForItem(stack,minecraft.player);
+        switch(slot){
+            case HEAD:return 0;
+            case CHEST:return 1;
+            case LEGS:return 2;
+            case FEET:return 3;
+            default:return -1;
+        }
+    }
+
+    private void pickup(int menuId,int button){
+        //#if MC >= 260102
+        //$$ minecraft.gameMode.handleContainerInput(menu.containerId,menuId,button,ContainerInput.PICKUP,minecraft.player);
+        //#else
+        minecraft.gameMode.handleInventoryMouseClick(menu.containerId,menuId,button,ClickType.PICKUP,minecraft.player);
+        //#endif
+    }
+
+    private boolean blocksInvalidEquipmentPlacement(Slot slot,int button,boolean swap){
+        if(slot==null||minecraft.player==null)return false;
+        int slotId=menu.slots.indexOf(slot);
+        if(slotId<0||menu.slotRole(slotId)!=PlayerInventorySlotRole.EQUIPMENT)return false;
+        if(swap){
+            if(button<0||button>40)return true;
+            ItemStack incoming=MinecraftCompat.playerInventory(minecraft).getItem(button);
+            return !incoming.isEmpty()&&!slot.mayPlace(incoming);
+        }
+        ItemStack carried=MinecraftCompat.carried(menu,minecraft.player);
+        return !carried.isEmpty()&&!slot.mayPlace(carried);
+    }
+
+    //#if MC >= 260102
+    //$$ @Override protected void slotClicked(Slot slot,int slotId,int button,ContainerInput type){
+    //$$     if(TRACE&&type==ContainerInput.QUICK_MOVE)TRACE_LOG.info(
+    //$$             "quick_move_slot_click slot={} role={} layout={} menu_active={} carried_empty={}",
+    //$$             slotId,slotId>=0&&slotId<menu.slots.size()?menu.slotRole(slotId):PlayerInventorySlotRole.UNKNOWN,
+    //$$             menu.context().layoutId(),minecraft.player!=null&&minecraft.player.containerMenu==menu,
+    //$$             minecraft.player!=null&&MinecraftCompat.carried(menu,minecraft.player).isEmpty());
+    //$$     if(type==ContainerInput.QUICK_MOVE&&button==0&&MinecraftCompat.shiftDown(minecraft)&&ddsTweak$tryManualEquipmentQuickMove(slotId))return;
+    //$$     if(blocksInvalidEquipmentPlacement(slot,button,type==ContainerInput.SWAP))return;
+    //$$     super.slotClicked(slot,slotId,button,type);
+    //$$ }
+    //#else
+    @Override protected void slotClicked(Slot slot,int slotId,int button,ClickType type){
+        if(TRACE&&type==ClickType.QUICK_MOVE)TRACE_LOG.info(
+                "quick_move_slot_click slot={} role={} layout={} menu_active={} carried_empty={}",
+                slotId,slotId>=0&&slotId<menu.slots.size()?menu.slotRole(slotId):PlayerInventorySlotRole.UNKNOWN,
+                menu.context().layoutId(),minecraft.player!=null&&minecraft.player.containerMenu==menu,
+                minecraft.player!=null&&MinecraftCompat.carried(menu,minecraft.player).isEmpty());
+        if(type==ClickType.QUICK_MOVE&&button==0&&MinecraftCompat.shiftDown(minecraft)&&ddsTweak$tryManualEquipmentQuickMove(slotId))return;
+        if(blocksInvalidEquipmentPlacement(slot,button,type==ClickType.SWAP))return;
+        super.slotClicked(slot,slotId,button,type);
+    }
+    //#endif
+
     //#if MC >= 12109
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
-        if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} focused={}",
-                menu.context().source(),menu.context().targetName(),e.x(),e.y(),e.button(),isIntervalFieldEditing());
+        if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} shift={} hovered_slot={} focused={}",
+                menu.context().source(),menu.context().targetName(),e.x(),e.y(),e.button(),
+                e.hasShiftDown(),hoveredSlot==null?-1:menu.slots.indexOf(hoveredSlot),isIntervalFieldEditing());
         //#if MC >= 12108
         ItemScrollerDirectTransfer.cancelOnManualClick(menu);
         //#endif
@@ -304,8 +423,9 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
     private boolean trySelectHotbar(KeyEvent e){if(hoveredSlot!=null||!canUse(PlayerInventoryAction.SELECT_HOTBAR))return false;for(int i=0;i<minecraft.options.keyHotbarSlots.length;i++)if(minecraft.options.keyHotbarSlots[i].matches(e)){selectHotbar(i);return true;}return false;}
     //#else
     //$$ @Override public boolean mouseClicked(double x,double y,int button){
-    //$$     if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} focused={}",
-    //$$             menu.context().source(),menu.context().targetName(),x,y,button,isIntervalFieldEditing());
+    //$$     if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} shift={} hovered_slot={} focused={}",
+    //$$             menu.context().source(),menu.context().targetName(),x,y,button,
+    //$$             MinecraftCompat.shiftDown(minecraft),hoveredSlot==null?-1:menu.slots.indexOf(hoveredSlot),isIntervalFieldEditing());
     //#if MC >= 12108
     //$$     ItemScrollerDirectTransfer.cancelOnManualClick(menu);
     //#endif

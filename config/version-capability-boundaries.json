@@ -19,6 +19,100 @@
       ]
     },
     {
+      "id": "commandSuggestionPlayerPriority",
+      "minMinecraft": "1.16.5",
+      "minMcVersionCode": 11605,
+      "configOwner": "Tweaks",
+      "configKey": "commandSuggestionPlayerPriority",
+      "javaPrefixes": [
+        "ddstweak/feature/commandsuggestions/",
+        "ddstweak/mixin/feature/commandsuggestions/"
+      ],
+      "mixins": [
+        "feature.commandsuggestions.CommandSuggestionsPriorityMixin"
+      ]
+    },
+    {
+      "id": "cameraPlayerSelector",
+      "minMinecraft": "1.16.1",
+      "minMcVersionCode": 11601,
+      "configOwner": "Tweaks",
+      "configKey": "cameraPlayerSelector",
+      "configKeys": [
+        "cameraPlayerSelector",
+        "cameraShowPlayerNames"
+      ],
+      "javaPrefixes": [
+        "ddstweak/feature/cameraplayerselector/"
+      ],
+      "mixins": [],
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/config/Hotkeys.class",
+          "strings": [
+            "cameraPlayerSelector"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "CAMERA_PLAYER_SELECTOR",
+            "CAMERA_SHOW_PLAYER_NAMES"
+          ]
+        },
+        {
+          "class": "ddstweak/DDSTweak.class",
+          "strings": [
+            "CameraPlayerSelectorFeature"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "miniHudIndependentInventoryPreview",
+      "minMinecraft": "1.21.1",
+      "minMcVersionCode": 12101,
+      "configOwner": "Visual",
+      "configKey": "miniHudIndependentInventoryPreview",
+      "javaPrefixes": [
+        "ddstweak/feature/minihudpreview/",
+        "ddstweak/mixin/feature/minihudpreview/"
+      ],
+      "mixins": [
+        "feature.minihudpreview.MiniHudIndependentPreviewMixin"
+      ]
+    },
+    {
+      "id": "miniHudCdaBeaconRange",
+      "minMinecraft": "1.17.1",
+      "minMcVersionCode": 11701,
+      "configOwner": "Visual",
+      "configKey": "miniHudCdaBeaconRange",
+      "javaPrefixes": [
+        "ddstweak/feature/minihudbeacon/",
+        "ddstweak/mixin/feature/minihudbeaconplaced/",
+        "ddstweak/mixin/feature/minihudbeaconhandheldlegacy/"
+      ],
+      "mixins": [
+        "feature.minihudbeaconplaced.MiniHudLegacyPlacedBeaconMixin",
+        "feature.minihudbeaconplaced.MiniHudModernPlacedBeaconMixin",
+        "feature.minihudbeaconhandheldlegacy.MiniHudLegacyHandheldBeaconMixin"
+      ]
+    },
+    {
+      "id": "miniHudFreeCameraBeaconFix",
+      "minMinecraft": "1.18.2",
+      "minMcVersionCode": 11802,
+      "configOwner": "Visual",
+      "configKey": "miniHudFreeCameraBeaconFix",
+      "javaPrefixes": [
+        "ddstweak/mixin/feature/minihudbeaconhandheld/"
+      ],
+      "mixins": [
+        "feature.minihudbeaconhandheld.MiniHudHandheldBeaconMixin"
+      ]
+    },
+    {
       "id": "compactStatusEffects",
       "minMinecraft": "1.21.1",
       "minMcVersionCode": 12101,
@@ -131,6 +225,34 @@
       ]
     },
     {
+      "id": "netherPortalSideRendering",
+      "minMinecraft": "1.14.4",
+      "minMcVersionCode": 11404,
+      "configOwner": "Visual",
+      "configKey": "netherPortalSideRendering",
+      "javaPrefixes": [
+        "ddstweak/feature/portals/",
+        "ddstweak/mixin/feature/portals/"
+      ],
+      "mixins": [
+        "feature.portals.NetherPortalSideCullingMixin"
+      ]
+    },
+    {
+      "id": "endPortalSideRendering",
+      "minMinecraft": "1.14.4",
+      "minMcVersionCode": 11404,
+      "configOwner": "Visual",
+      "configKey": "endPortalSideRendering",
+      "javaPrefixes": [
+        "ddstweak/feature/portals/",
+        "ddstweak/mixin/feature/portals/"
+      ],
+      "mixins": [
+        "feature.portals.EndPortalSideRenderingMixin"
+      ]
+    },
+    {
       "id": "shulkerRestock",
       "minMinecraft": "1.14.4",
       "minMcVersionCode": 11404,
@@ -140,6 +262,108 @@
         "ddstweak/feature/shulkerrestock/"
       ],
       "mixins": []
+    },
+    {
+      "id": "litematicaReplacePreserveState",
+      "minMinecraft": "1.21.11",
+      "minMcVersionCode": 12111,
+      "configOwner": "Tweaks",
+      "configKey": "litematicaReplacePreserveState",
+      "javaPrefixes": [
+        "ddstweak/feature/litematicareplace/",
+        "ddstweak/mixin/integration/litematica/"
+      ],
+      "mixins": [
+        "integration.litematica.ToolUtilsMixin",
+        "integration.litematica.EntityDataManagerMixin",
+        "integration.litematica.ClientPacketListenerMixin"
+      ],
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "LITEMATICA_REPLACE_PRESERVE_STATE"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "redstoneInspector",
+      "minMinecraft": "1.21.11",
+      "minMcVersionCode": 12111,
+      "configOwner": "Visual",
+      "configKey": "redstoneInspector",
+      "configKeys": [
+        "redstoneInspectorView",
+        "redstoneInspectorRange",
+        "redstoneInspectorMaxMarkers",
+        "redstoneInspectorInclude",
+        "redstoneInspectorExclude"
+      ],
+      "javaPrefixes": [
+        "ddstweak/feature/redstoneinspector/"
+      ],
+      "mixins": [],
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/config/Hotkeys.class",
+          "strings": [
+            "inspectRedstoneTarget",
+            "rescanRedstone"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "REDSTONE_INSPECTOR",
+            "INSPECT_REDSTONE_TARGET",
+            "RESCAN_REDSTONE"
+          ]
+        },
+        {
+          "class": "ddstweak/DDSTweakInitHandler.class",
+          "strings": [
+            "RedstoneInspectorFeature"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fakePlayerDistance",
+      "minMinecraft": "1.21.11",
+      "minMcVersionCode": 12111,
+      "configOwner": "Visual",
+      "configKey": "fakePlayerRangeHeight",
+      "configKeys": [
+        "fakePlayerRangeFullHeight",
+        "fakePlayerRangeFaceAlpha",
+        "fakePlayerRangeLineAlpha",
+        "fakePlayerRangeLoadingColor",
+        "fakePlayerRangeSimulationColor",
+        "fakePlayerRangeWeak",
+        "fakePlayerRangeWeakColor"
+      ],
+      "javaPrefixes": [
+        "ddstweak/integration/dds/fakeplayerdistance/"
+      ],
+      "mixins": [],
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/config/Hotkeys.class",
+          "strings": [
+            "fakePlayerDistance",
+            "fakePlayerRangePreview"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "FAKE_PLAYER_DISTANCE",
+            "FAKE_PLAYER_RANGE_PREVIEW",
+            "FAKE_PLAYER_RANGE_HEIGHT"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -32,6 +32,22 @@ final class CarpetRuleWireContractTest {
                 "Never interpret the legacy packet header as an NBT tag");
     }
 
+    @Test void helloAndRulesUseDistinctLegacyFrameTypes() throws Exception {
+        String source=wire();
+        assertTrue(source.contains("private static final int LEGACY_HI = 69;"));
+        assertTrue(source.contains("private static final int LEGACY_HELLO = 420;"));
+        assertTrue(source.contains("public static boolean isLegacyHi(Object raw)"));
+        assertTrue(source.contains("return data.readVarInt()==LEGACY_HI;"));
+        assertTrue(source.contains("new FriendlyByteBuf(packet.getData().duplicate())"));
+        int hello=source.indexOf("public static boolean hello(");
+        String body=source.substring(hello);
+        assertTrue(body.contains("buf.writeVarInt(LEGACY_HELLO);"));
+        assertTrue(body.contains("buf.writeUtf(\"DDS-Tweak rule client\");"));
+        assertTrue(body.contains("new ServerboundCustomPayloadPacket(CarpetRuleProtocol.CHANNEL,buf)"));
+        assertTrue(body.contains("envelope.putString(\"420\","));
+        assertTrue(body.contains("//#if MC < 12002"));
+    }
+
     @Test void oldCarpetCommandsUseTheSameDataFrame() throws Exception {
         String source=wire();
         int start=source.indexOf("public static boolean send(");

@@ -16,6 +16,9 @@ public final class CameraPlayerSelectorFeature {
     public static synchronized void initialize(){
         if(initialized)return;
         Hotkeys.CAMERA_PLAYER_SELECTOR.getKeybind().setCallback((action,key)->open());
+        //#if MC >= 11800 && MC < 12106
+        //$$ CameraTooltipRuleComponent.register();
+        //#endif
         initialized=true;
     }
 

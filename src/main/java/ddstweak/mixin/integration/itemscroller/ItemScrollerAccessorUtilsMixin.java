@@ -4,6 +4,9 @@ import ddstweak.integration.dds.playerinventory.ItemScrollerDirectTransfer;
 import ddstweak.integration.dds.playerinventory.PlayerInventoryKind;
 import ddstweak.integration.dds.playerinventory.PlayerInventorySlotPolicy;
 import ddstweak.integration.dds.playerinventory.menu.UnifiedPlayerInventoryMirrorMenu;
+import ddstweak.integration.dds.playerinventory.screen.UnifiedPlayerInventoryScreen;
+import ddstweak.platform.minecraft.MinecraftCompat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,16 +36,31 @@ public abstract class ItemScrollerAccessorUtilsMixin {
         if(!(screen.getMenu() instanceof UnifiedPlayerInventoryMirrorMenu))return;
         UnifiedPlayerInventoryMirrorMenu menu=(UnifiedPlayerInventoryMirrorMenu)screen.getMenu();
         int actual=slot==null?-1:menu.slots.indexOf(slot);
-        if(actual<0||actual!=slotId||!PlayerInventorySlotPolicy.allowsAutomaticClick(menu,actual)){
-            if(TRACE)LOG.info("itemscroller_click_block slot={} actual={} action={} reason=slot_policy",
+        if(actual<0||actual!=slotId){
+            if(TRACE)LOG.info("itemscroller_click_block slot={} actual={} action={} reason=invalid_slot",
                     slotId,actual,action);
             ci.cancel();
             return;
         }
         String type=action instanceof Enum<?>?((Enum<?>)action).name():String.valueOf(action);
+        if("QUICK_MOVE".equals(type)&&button==0
+                &&MinecraftCompat.shiftDown(Minecraft.getInstance())
+                &&menu.kind()==PlayerInventoryKind.INVENTORY
+                &&screen instanceof UnifiedPlayerInventoryScreen
+                &&((UnifiedPlayerInventoryScreen)screen).ddsTweak$tryManualEquipmentQuickMove(actual)){
+            if(TRACE)LOG.info("itemscroller_manual_equipment slot={} handled=true",actual);
+            ci.cancel();
+            return;
+        }
+        if(!PlayerInventorySlotPolicy.allowsAutomaticClick(menu,actual)){
+            if(TRACE)LOG.info("itemscroller_click_block slot={} actual={} action={} reason=slot_policy",
+                    slotId,actual,action);
+            ci.cancel();
+            return;
+        }
         if(!"QUICK_MOVE".equals(type)||menu.kind()!=PlayerInventoryKind.INVENTORY)return;
-        // Do not invoke server-native QUICK_MOVE: it can choose equipment/offhand.
-        // The planner explicitly addresses each allowed target slot via PICKUP.
+        // Non-equipment transfers still use ItemScroller's explicit storage-only planner.
+        // 非装备操作继续采用原储物区白名单，避免开放自动整理装备槽。
         boolean moved=ItemScrollerDirectTransfer.moveSingle(menu,actual);
         if(TRACE)LOG.info("itemscroller_click_direct slot={} moved={}",actual,moved);
         ci.cancel();

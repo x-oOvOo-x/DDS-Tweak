@@ -141,7 +141,7 @@ public final class DropConfirmationItemScreen extends Screen {
             byId.put(entryId(item),item);
         }
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK){
+        if(kind==ItemPickerKind.BLOCK_REGISTRY){
             for(Block block:BuiltInRegistries.BLOCK){
                 String id=BuiltInRegistries.BLOCK.getKey(block).toString();
                 if(!byId.containsKey(id))
@@ -197,13 +197,16 @@ public final class DropConfirmationItemScreen extends Screen {
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){super.extractRenderState(graphics,mouseX,mouseY,partialTick);renderOverlay(graphics,mouseX,mouseY);}
     //#elseif MC >= 12002
     @Override public void renderBackground(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
-        //#if MC >= 12005
-        super.renderBackground(graphics,mouseX,mouseY,partialTick);
+        //#if MC >= 12111
+        // Avoid a second vanilla blur. renderBase() already draws the shared
+        // dimmed background; another fullscreen fill would darken it twice.
+        //#elseif MC >= 12005
+        //$$ super.renderBackground(graphics,mouseX,mouseY,partialTick);
         //#else
         //$$ renderTransparentBackground(graphics);
         //#endif
         //#if MC >= 12005
-        // Vanilla draws the blurred background here before the screen's widgets.
+        // Draw the picker panel after the background, before its widgets.
         renderBase(graphics);
         //#endif
     }
@@ -271,13 +274,10 @@ public final class DropConfirmationItemScreen extends Screen {
             String hint=tr("dds-tweak.list_picker.search",
                     tr(
                             //#if MC >= 12111
+                            kind==ItemPickerKind.BLOCK_REGISTRY?"dds-tweak.list_picker.search_hint.block_registry":
                             kind==ItemPickerKind.SOUND?"dds-tweak.list_picker.search_hint.sound":
                             //#endif
-                            kind==ItemPickerKind.BLOCK
-                            //#if MC >= 12111
-                            ||kind==ItemPickerKind.SOUND_BLOCK
-                            //#endif
-                            ?"dds-tweak.list_picker.search_hint.block":"dds-tweak.list_picker.search_hint.item"));
+                            kind==ItemPickerKind.BLOCK?"dds-tweak.list_picker.search_hint.block":"dds-tweak.list_picker.search_hint.item"));
             text(graphics,fit(hint,l.rightWidth-10),l.rightLeft+5,l.searchTop+5,0xFF909090);
         }
         hoveredUnknownId=null;
@@ -334,7 +334,7 @@ public final class DropConfirmationItemScreen extends Screen {
             outline(graphics,x,y,SLOT,SLOT,hover?0xFFFFFFFF:0xFF608060);
             ItemStack stack=item==null?ItemStack.EMPTY:ItemRegistryCompat.stack(item);
             //#if MC >= 12111
-            if(stack.isEmpty()&&kind==ItemPickerKind.SOUND_BLOCK){
+            if(stack.isEmpty()&&kind==ItemPickerKind.BLOCK_REGISTRY){
                 Item icon=itemlessBlockIcons.get(entry.id);
                 if(icon!=null)stack=ItemRegistryCompat.stack(icon);
             }
@@ -399,7 +399,7 @@ public final class DropConfirmationItemScreen extends Screen {
         //#endif
         int total=filtered.size();
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK)total+=filteredItemlessBlocks.size();
+        if(kind==ItemPickerKind.BLOCK_REGISTRY)total+=filteredItemlessBlocks.size();
         //#endif
         int maxRow=Math.max(0,(total+l.itemColumns-1)/l.itemColumns-l.itemRows);
         itemRowOffset=Math.max(0,Math.min(maxRow,itemRowOffset));
@@ -412,7 +412,7 @@ public final class DropConfirmationItemScreen extends Screen {
             int y=l.itemsTop+(local/l.itemColumns)*(SLOT+GAP);
             boolean hover=inside(mouseX,mouseY,x,y,SLOT,SLOT);
             //#if MC >= 12111
-            if(kind==ItemPickerKind.SOUND_BLOCK&&i>=filtered.size()){
+            if(kind==ItemPickerKind.BLOCK_REGISTRY&&i>=filtered.size()){
                 String id=filteredItemlessBlocks.get(i-filtered.size());
                 Item icon=itemlessBlockIcons.get(id);
                 if(icon!=null)renderPickerItem(graphics,ItemRegistryCompat.stack(icon),x+3,y+3);
@@ -631,7 +631,7 @@ public final class DropConfirmationItemScreen extends Screen {
             return true;
         }
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK){
+        if(kind==ItemPickerKind.BLOCK_REGISTRY){
             String id=itemlessBlockAt(mouseX,mouseY,l);
             if(id!=null){toggleId(id);refresh();return true;}
         }
@@ -669,7 +669,7 @@ public final class DropConfirmationItemScreen extends Screen {
             int rows=(filtered.size()+l.itemColumns-1)/l.itemColumns;
             //#if MC >= 12111
             if(kind==ItemPickerKind.SOUND)rows=(filteredSoundGroups.size()+l.itemColumns-1)/l.itemColumns;
-            if(kind==ItemPickerKind.SOUND_BLOCK)rows=(filtered.size()+filteredItemlessBlocks.size()+l.itemColumns-1)/l.itemColumns;
+            if(kind==ItemPickerKind.BLOCK_REGISTRY)rows=(filtered.size()+filteredItemlessBlocks.size()+l.itemColumns-1)/l.itemColumns;
             //#endif
             itemRowOffset=Math.max(0,Math.min(Math.max(0,rows-l.itemRows),itemRowOffset+direction));
             return true;
@@ -727,7 +727,7 @@ public final class DropConfirmationItemScreen extends Screen {
             if(!searching||id.toLowerCase(Locale.ROOT).contains(q)||ItemRegistryCompat.name(item).toLowerCase(Locale.ROOT).contains(q))filtered.add(item);
         }
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK&&(searching||active.isAll())){
+        if(kind==ItemPickerKind.BLOCK_REGISTRY&&(searching||active.isAll())){
             for(String id:itemlessBlockIcons.keySet())
                 if(!selected.contains(id)&&(q.isEmpty()||id.toLowerCase(Locale.ROOT).contains(q)))
                     filteredItemlessBlocks.add(id);
@@ -867,13 +867,13 @@ public final class DropConfirmationItemScreen extends Screen {
     private boolean addQueryEntry(){
         if(searchField==null||!searchField.isFocused())return false;
         //#if MC >= 12111
-        if(kind!=ItemPickerKind.BLOCK&&kind!=ItemPickerKind.SOUND_BLOCK&&kind!=ItemPickerKind.SOUND)return false;
+        if(kind!=ItemPickerKind.BLOCK&&kind!=ItemPickerKind.BLOCK_REGISTRY&&kind!=ItemPickerKind.SOUND)return false;
         //#else
         //$$ if(kind!=ItemPickerKind.BLOCK)return false;
         //#endif
         String value=query.trim().toLowerCase(Locale.ROOT);
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK&&value.startsWith("#"))return false;
+        if(kind==ItemPickerKind.BLOCK_REGISTRY&&value.startsWith("#"))return false;
         if(kind==ItemPickerKind.SOUND){
             if(value.startsWith("#"))return false;
             List<String> group=soundGroups.get(SoundSourceGroups.key(value));
@@ -887,7 +887,7 @@ public final class DropConfirmationItemScreen extends Screen {
         String id=value.startsWith("#")?value.substring(1):value;
         if(!validRawId(id))return false;
         //#if MC >= 12111
-        if(kind==ItemPickerKind.SOUND_BLOCK&&!byId.containsKey(id)&&!itemlessBlockIcons.containsKey(id))return false;
+        if(kind==ItemPickerKind.BLOCK_REGISTRY&&!byId.containsKey(id)&&!itemlessBlockIcons.containsKey(id))return false;
         //#endif
         List<String> next=new ArrayList<>(values());
         if(!next.contains(value)){next.add(value);setMultiValues(next);}
@@ -897,13 +897,13 @@ public final class DropConfirmationItemScreen extends Screen {
     private boolean isCandidate(Item item){
         if(kind==ItemPickerKind.FOOD)return SilentAutoEatFoodRules.isEdible(item);
         //#if MC >= 12111
-        if(kind==ItemPickerKind.BLOCK||kind==ItemPickerKind.SOUND_BLOCK)return item instanceof BlockItem;
+        if(kind==ItemPickerKind.BLOCK||kind==ItemPickerKind.BLOCK_REGISTRY)return item instanceof BlockItem;
         //#endif
         return true;
     }
     private String entryId(Item item){
         //#if MC >= 12111
-        if((kind==ItemPickerKind.BLOCK||kind==ItemPickerKind.SOUND_BLOCK)&&item instanceof BlockItem)
+        if((kind==ItemPickerKind.BLOCK||kind==ItemPickerKind.BLOCK_REGISTRY)&&item instanceof BlockItem)
             return BuiltInRegistries.BLOCK.getKey(((BlockItem)item).getBlock()).toString();
         //#endif
         return ItemRegistryCompat.id(item);

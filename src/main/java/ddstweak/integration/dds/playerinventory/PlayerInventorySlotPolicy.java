@@ -12,6 +12,29 @@ import java.util.function.IntFunction;
 public final class PlayerInventorySlotPolicy {
     private PlayerInventorySlotPolicy(){}
 
+    /** Manual Shift-click sources; never an IPN/ItemScroller sorting permission.
+     * 手动装备的合法源槽，不改变第三方整理权限。
+     */
+    public static boolean isQuickEquipSourceRole(PlayerInventorySlotRole role){
+        return role==PlayerInventorySlotRole.MAIN||role==PlayerInventorySlotRole.HOTBAR
+                ||role==PlayerInventorySlotRole.VIEWER_MAIN||role==PlayerInventorySlotRole.VIEWER_HOTBAR;
+    }
+
+    /**
+     * Resolve an equipment menu ID from the provider layout, not Slot.index.
+     * 按 Provider 布局定位装备菜单槽，禁止将背包底层索引当成菜单槽位。
+     * Equipment indices: helmet, chest, legs, feet, offhand.
+     */
+    public static int equipmentMenuSlot(String layoutId,int equipmentIndex){
+        if(equipmentIndex<0||equipmentIndex>4)return -1;
+        if(PlayerInventoryLayouts.INVENTORY_V1.equals(layoutId))return equipmentIndex;
+        if(PlayerInventoryLayouts.GCA_INVENTORY_V1.equals(layoutId)
+                ||PlayerInventoryLayouts.ORG_CONTROLS_V1.equals(layoutId))
+            return equipmentIndex==4?7:equipmentIndex+1;
+        if(PlayerInventoryLayouts.ORG_INVENTORY_V1.equals(layoutId))return 36+equipmentIndex;
+        return -1;
+    }
+
     public static boolean isAutomaticStorageRole(PlayerInventorySlotRole role){
         return role==PlayerInventorySlotRole.MAIN||role==PlayerInventorySlotRole.HOTBAR
                 ||role==PlayerInventorySlotRole.ENDER_STORAGE

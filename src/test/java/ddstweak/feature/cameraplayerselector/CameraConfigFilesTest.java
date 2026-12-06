@@ -30,6 +30,35 @@ final class CameraConfigFilesTest {
         assertEquals(1,CameraConfigFiles.read(path.resolveSibling("quick.json.bak")).get("value").getAsInt());
     }
 
+    @Test void compactLegacyJsonRemainsReadableWithoutBeingRewritten() throws Exception {
+        Path path=directory.resolve("profiles.json");
+        String compact="{\"schema\":2,\"global\":{\"playerDirectTeleport\":\"auto\"}}";
+        Files.writeString(path,compact);
+
+        JsonObject loaded=CameraConfigFiles.read(path);
+
+        assertEquals("auto",loaded.getAsJsonObject("global").get("playerDirectTeleport").getAsString());
+        assertEquals(compact,Files.readString(path));
+    }
+
+    @Test void writesReadableIndentedUtf8JsonAndPreservesItsContents() throws Exception {
+        Path path=directory.resolve("profiles.json");
+        JsonObject world=new JsonObject();
+        world.addProperty("name","新的世界");
+        world.addProperty("command","/xtp {player}");
+        JsonObject servers=new JsonObject();
+        servers.add("world-folder:新的世界",world);
+        JsonObject root=new JsonObject();
+        root.add("servers",servers);
+
+        CameraConfigFiles.write(path,root);
+
+        String written=Files.readString(path);
+        assertTrue(written.contains("  \"servers\""));
+        assertTrue(written.contains("新的世界"));
+        assertEquals(root,CameraConfigFiles.read(path));
+    }
+
     @Test void rootTypeCannotBeReset() throws Exception {
         Path path=directory.resolve("quick.json");
         Files.writeString(path,"[]");

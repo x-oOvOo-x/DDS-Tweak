@@ -135,7 +135,7 @@ final class GcaPlayerInventoryAdapterTest{
         String menu=read("ddstweak/integration/dds/playerinventory/menu/UnifiedPlayerInventoryMirrorMenu.java");
         assertTrue(menu.contains("GCA_EQUIPMENT_MAPPING={1,2,3,4,7}"));
         assertTrue(menu.contains("GCA_HOTBAR_MAPPING=createMapping(45,9)"));
-        assertTrue(menu.contains("new EquipmentClientSlot(equipment,4,77,62,false,shieldIcon())"));
+        assertTrue(menu.contains("new EquipmentClientSlot(equipment,4,77,62,EquipmentSlot.OFFHAND,shieldIcon())"));
         assertTrue(menu.contains("addSlot(new Slot(hotbar,i,8+i*18,142))"));
     }
 

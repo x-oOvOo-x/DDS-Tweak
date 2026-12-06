@@ -37,6 +37,15 @@ final class CameraSelectorCompat {
         return Collections.unmodifiableList(result);
     }
 
+    /** Read the current vanilla command tree, not a cached server address or permission guess.
+     * 仅检查标准跨服指令是否公开；不据此判定服务端授权。
+     */
+    static boolean supportsCrossServerTeleport(Minecraft minecraft){
+        ClientPacketListener connection=minecraft==null?null:minecraft.getConnection();
+        return connection!=null&&minecraft.getSingleplayerServer()==null
+                &&connection.getCommands().getRoot().getChild("xtp")!=null;
+    }
+
     /** A configured template can be submitted; only the server decides permission. */
     static boolean configured(CameraCommandProfile profile,CameraCommandProfile.Action action){
         return profile!=null&&CameraCommandProfile.validate(action,profile.get(action))==null
@@ -82,6 +91,7 @@ final class CameraSelectorCompat {
     }
     static boolean sendPlayer(Minecraft minecraft,CameraCommandProfile profile,CameraCommandProfile.Action action,String name){
         if(!configured(profile,action))return false;
+        if(!profile.playerActionAvailable(action,supportsCrossServerTeleport(minecraft)))return false;
         return CameraCommandSyntax.send(minecraft,profile.renderPlayer(action,name));
     }
     static boolean sendDimension(Minecraft minecraft,CameraCommandProfile profile,String dimension){

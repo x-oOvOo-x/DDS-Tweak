@@ -27,6 +27,7 @@ final class CarpetRuleAuthority {
     // CDA accepts at most one metadata request per player every 5 seconds.
     // Leave a margin so a post-write refresh is not silently rate-limited.
     private static final long MIN_REQUEST_GAP_NS=TimeUnit.MILLISECONDS.toNanos(5500);
+    private static long factsRevision;
     private static Map<CarpetRuleCatalog.RuleKey,Fact> facts=Collections.emptyMap();
     private static Map<Integer,List<Entry>> pages=new HashMap<>();
     private static ClientPacketListener awaiting;
@@ -46,6 +47,7 @@ final class CarpetRuleAuthority {
     }
 
     static synchronized void reset(){
+        factsRevision++;
         facts=Collections.emptyMap();
         pages=new HashMap<>();
         awaiting=null;generation=-1L;
@@ -63,6 +65,16 @@ final class CarpetRuleAuthority {
     static boolean shouldRequest(int ticks,boolean postWrite,long nowNs,long lastNs){
         return (postWrite||ticks>=40)
                 &&(lastNs==0||nowNs-lastNs>=MIN_REQUEST_GAP_NS);
+    }
+
+    /** Match a page to the active connection, catalog generation and request nonce.
+     * 将分页响应绑定到当前连接、规则目录世代和请求 nonce。
+     */
+    static boolean isCurrentResponse(boolean currentConnection,boolean pendingRequest,
+                                     long requestGeneration,long catalogGeneration,
+                                     int requestNonce,int responseNonce){
+        return currentConnection&&pendingRequest
+                &&requestGeneration==catalogGeneration&&requestNonce==responseNonce;
     }
 
     /** Called from Carpet's existing client tick, with bounded polling. */
@@ -101,9 +113,10 @@ final class CarpetRuleAuthority {
     private static synchronized void accept(ClientPacketListener source,CompoundTag packet){
         Minecraft mc=Minecraft.getInstance();
         CarpetRuleCatalog catalog=CarpetRuleClientNetwork.catalog();
-        if(source!=mc.getConnection()||source!=awaiting||generation!=catalog.generation())return;
         if(MinecraftCompat.intOr(packet,"schema",0)!=1
-                ||MinecraftCompat.intOr(packet,"nonce",-1)!=nonce)return;
+                ||!isCurrentResponse(source==mc.getConnection(),source==awaiting,
+                        generation,catalog.generation(),nonce,
+                        MinecraftCompat.intOr(packet,"nonce",-1)))return;
         int index=MinecraftCompat.intOr(packet,"page",-1);
         int total=MinecraftCompat.intOr(packet,"total",-1);
         int count=MinecraftCompat.intOr(packet,"count",-1);
@@ -188,6 +201,7 @@ final class CarpetRuleAuthority {
             newFacts.keySet().retainAll(catalogKeys(catalog));
         }
         facts=Collections.unmodifiableMap(newFacts);
+        factsRevision++;
         discardPending();
     }
 
@@ -201,6 +215,8 @@ final class CarpetRuleAuthority {
         awaiting=null;generation=-1L;expectedPages=-1;expectedTotal=-1;
         pages.clear();waitTicks=0;
     }
+
+    static synchronized long revision(){return factsRevision;}
 
     static synchronized String owner(CarpetRuleCatalog.RuleKey key){
         Fact f=facts.get(key);return f==null?null:f.owner;

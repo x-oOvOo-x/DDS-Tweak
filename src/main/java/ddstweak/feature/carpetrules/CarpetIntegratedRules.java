@@ -94,6 +94,18 @@ final class CarpetIntegratedRules {
             this.definitionDefaults=definitionDefaults;
             this.multiValues=multiValues;
         }
+
+        /** Compare displayed metadata only; live rule values use catalog revision. */
+        boolean sameMetadata(Snapshot other){
+            return other!=null&&defaultsKnown==other.defaultsKnown
+                    &&owners.equals(other.owners)
+                    &&savedDefaults.equals(other.savedDefaults)
+                    &&knownDefaultManagers.equals(other.knownDefaultManagers)
+                    &&persistedValues.equals(other.persistedValues)
+                    &&suggestions.equals(other.suggestions)
+                    &&definitionDefaults.equals(other.definitionDefaults)
+                    &&multiValues.equals(other.multiValues);
+        }
     }
 
     private static Snapshot readOnServerThread(MinecraftServer server){
@@ -115,7 +127,7 @@ final class CarpetIntegratedRules {
                     definitionDefaults.putAll(snapshot.definitionDefaults);
                     multiValues.putAll(snapshot.multiValues);
                 }catch(ReflectiveOperationException|IllegalArgumentException ignored){
-                    // An incompatible extension cannot disable the other managers.
+                    // One incompatible addon must not hide other registered rules.
                 }
             }
             if(rules.isEmpty())return null;
@@ -124,7 +136,8 @@ final class CarpetIntegratedRules {
             return new Snapshot(rules,owners,defaults.rules(),
                     defaults.known(),defaults.knownManagers(),defaults.values(),revision,
                     suggestions,definitionDefaults,multiValues);
-        }catch(ReflectiveOperationException|LinkageError|RuntimeException ex){
+        }catch(ReflectiveOperationException|LinkageError|RuntimeException ignored){
+            // The client retries a missing snapshot without discarding valid rules.
             return null;
         }
     }
@@ -137,7 +150,9 @@ final class CarpetIntegratedRules {
             forEach.invoke(null,(Consumer<Object>)manager->{
                 if(manager!=null)managers.add(manager);
             });
-            return managers;
+            if(!managers.isEmpty())return managers;
+            // Some Carpet versions expose the API before the registry is ready.
+            // Fall back to the core manager; later polls will discover addons.
         }
 
         Object core=readField(carpet,null,"settingsManager");
@@ -163,6 +178,7 @@ final class CarpetIntegratedRules {
     static ManagerSnapshot readManager(Object manager,Method normalize)
             throws ReflectiveOperationException {
         Object rawId=invokeOptional(manager,"identifier");
+        if(!(rawId instanceof String))rawId=invokeOptional(manager,"getIdentifier");
         if(!(rawId instanceof String))rawId=readField(manager.getClass(),manager,"identifier");
         if(!(rawId instanceof String)||((String)rawId).trim().isEmpty())
             throw new NoSuchFieldException("identifier");

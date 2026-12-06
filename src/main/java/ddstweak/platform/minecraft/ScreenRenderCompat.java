@@ -43,6 +43,73 @@ import net.minecraft.world.item.ItemStack;
 public final class ScreenRenderCompat {
     private ScreenRenderCompat(){}
 
+    //#if MC < 12106
+    //$$ private static final ThreadLocal<float[]> VIRTUAL_CLIP=new ThreadLocal<>();
+    //#endif
+
+    /** One screen-local transform shared by all rule-screen drawing and native widgets. */
+    public static void transformedGui(
+            //#if MC >= 260100
+            //$$ GuiGraphicsExtractor graphics,
+            //#elseif MC >= 12000
+            GuiGraphics graphics,
+            //#elseif MC >= 11600
+            //$$ PoseStack graphics,
+            //#else
+            //$$ Object graphics,
+            //#endif
+            float offsetX,float offsetY,float scale,Runnable render){
+        //#if MC < 12106
+        //$$ float[] previousClip=VIRTUAL_CLIP.get();
+        //$$ VIRTUAL_CLIP.set(new float[]{offsetX,offsetY,scale});
+        //#endif
+        //#if MC >= 260100
+        //$$ graphics.pose().pushMatrix();
+        //$$ graphics.pose().translate(offsetX,offsetY);
+        //$$ graphics.pose().scale(scale,scale);
+        //#elseif MC >= 12106
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(offsetX,offsetY);
+        graphics.pose().scale(scale,scale);
+        //#elseif MC >= 12000
+        //$$ graphics.pose().pushPose();
+        //$$ graphics.pose().translate(offsetX,offsetY,0.0F);
+        //$$ graphics.pose().scale(scale,scale,1.0F);
+        //#elseif MC >= 11600
+        //$$ graphics.pushPose();
+        //$$ graphics.translate(offsetX,offsetY,0.0F);
+        //$$ graphics.scale(scale,scale,1.0F);
+        //#elseif MC >= 11500
+        //$$ RenderSystem.pushMatrix();
+        //$$ RenderSystem.translated(offsetX,offsetY,0.0D);
+        //$$ RenderSystem.scaled(scale,scale,1.0D);
+        //#else
+        //$$ GlStateManager.pushMatrix();
+        //$$ GlStateManager.translatef(offsetX,offsetY,0.0F);
+        //$$ GlStateManager.scalef(scale,scale,1.0F);
+        //#endif
+        try{render.run();}
+        finally{
+            //#if MC >= 260100
+            //$$ graphics.pose().popMatrix();
+            //#elseif MC >= 12106
+            graphics.pose().popMatrix();
+            //#elseif MC >= 12000
+            //$$ graphics.pose().popPose();
+            //#elseif MC >= 11600
+            //$$ graphics.popPose();
+            //#elseif MC >= 11500
+            //$$ RenderSystem.popMatrix();
+            //#else
+            //$$ GlStateManager.popMatrix();
+            //#endif
+            //#if MC < 12106
+            //$$ if(previousClip==null)VIRTUAL_CLIP.remove();
+            //$$ else VIRTUAL_CLIP.set(previousClip);
+            //#endif
+        }
+    }
+
     public static void fill(
             //#if MC >= 260100
             //$$ GuiGraphicsExtractor graphics,
@@ -321,6 +388,18 @@ public final class ScreenRenderCompat {
             //$$ Object graphics,
             //#endif
             int x1,int y1,int x2,int y2){
+        // Minecraft <=1.21.5 uses untransformed clip rectangles even when PoseStack is scaled.
+        // 1.21.6+ transforms its own scissor using the active GUI matrix.
+        //#if MC < 12106
+        //$$ float[] clip=VIRTUAL_CLIP.get();
+        //$$ if(clip!=null){
+        //$$     int left=(int)Math.floor(clip[0]+x1*clip[2]);
+        //$$     int top=(int)Math.floor(clip[1]+y1*clip[2]);
+        //$$     int right=(int)Math.ceil(clip[0]+x2*clip[2]);
+        //$$     int bottom=(int)Math.ceil(clip[1]+y2*clip[2]);
+        //$$     x1=left;y1=top;x2=right;y2=bottom;
+        //$$ }
+        //#endif
         //#if MC >= 260100
         //$$ graphics.enableScissor(x1,y1,x2,y2);return true;
         //#elseif MC >= 12000

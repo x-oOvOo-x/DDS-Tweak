@@ -12,6 +12,7 @@ import fi.dy.masa.malilib.config.options.ConfigInteger;
 import fi.dy.masa.malilib.config.options.ConfigOptionList;
 import fi.dy.masa.malilib.config.options.ConfigStringList;
 import fi.dy.masa.malilib.config.IConfigOptionListEntry;
+import fi.dy.masa.malilib.hotkeys.KeybindSettings;
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.util.FileUtils;
 //#if MC >= 260200
@@ -97,6 +98,22 @@ public final class MalilibCompat {
         //#endif
     }
 
+    public static ConfigHotkey guiHotkey(String name,String value,String translationPrefix){
+        //#if MC > 12006
+        return new ConfigHotkey(name,value,KeybindSettings.GUI).apply(translationPrefix);
+        //#else
+        //$$ return new LegacyTranslatedHotkey(name,value,KeybindSettings.GUI,translationPrefix);
+        //#endif
+    }
+
+    public static ConfigHotkey modifierHotkey(String name,String value,String translationPrefix){
+        //#if MC > 12006
+        return new ConfigHotkey(name,value,KeybindSettings.MODIFIER_INGAME).apply(translationPrefix);
+        //#else
+        //$$ return new LegacyTranslatedHotkey(name,value,KeybindSettings.MODIFIER_INGAME,translationPrefix);
+        //#endif
+    }
+
     public static Path configDirectory(){
         //#if MC >= 260200
         //$$ return FileUtils.getConfigDirectory();
@@ -144,6 +161,9 @@ public final class MalilibCompat {
     //$$ private static final class LegacyTranslatedHotkey extends ConfigHotkey implements LegacyGuiName {
     //$$     LegacyTranslatedHotkey(String name,String value,String prefix){
     //$$         super(name,value,key(prefix,"comment",name),key(prefix,"prettyName",name));
+    //$$     }
+    //$$     LegacyTranslatedHotkey(String name,String value,KeybindSettings settings,String prefix){
+    //$$         super(name,value,settings,key(prefix,"comment",name),key(prefix,"prettyName",name));
     //$$     }
     //$$ }
     //$$ private static final class LegacyTranslatedInteger extends ConfigInteger implements LegacyGuiName {

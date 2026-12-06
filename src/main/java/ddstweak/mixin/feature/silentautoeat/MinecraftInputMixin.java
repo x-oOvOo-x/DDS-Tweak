@@ -2,13 +2,15 @@ package ddstweak.mixin.feature.silentautoeat;
 
 import ddstweak.feature.silentautoeat.SilentAutoEat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //#if MC >= 11800
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -24,24 +26,37 @@ public abstract class MinecraftInputMixin {
     }
 
     //#if MC >= 11800
-    @Inject(method="startAttack",at=@At("HEAD"))
+    @Inject(method="startAttack",at=@At("HEAD"),cancellable=true)
     private void ddstweak$silentAutoEatAttack(CallbackInfoReturnable<Boolean> cir){
-        SilentAutoEat.onExplicitPlayerAction((Minecraft)(Object)this);
+        if(SilentAutoEat.onExplicitUse((Minecraft)(Object)this))cir.setReturnValue(false);
     }
     //#else
-    //$$ @Inject(method="startAttack",at=@At("HEAD"))
+    //$$ @Inject(method="startAttack",at=@At("HEAD"),cancellable=true)
     //$$ private void ddstweak$silentAutoEatAttack(CallbackInfo ci){
-    //$$     SilentAutoEat.onExplicitPlayerAction((Minecraft)(Object)this);
+    //$$     if(SilentAutoEat.onExplicitUse((Minecraft)(Object)this))ci.cancel();
     //$$ }
     //#endif
 
-    @Redirect(
+    // Consume the actual swap-key event, not just its held state.
+    // 拦截实际副手交换按键事件，而非仅检查按住状态。
+    @WrapOperation(
+            method="handleKeybinds",
+            at=@At(value="INVOKE",target="Lnet/minecraft/client/KeyMapping;consumeClick()Z"),
+            require=1
+    )
+    private boolean ddstweak$silentAutoEatGuardSwap(KeyMapping key,Operation<Boolean> original){
+        Minecraft minecraft=(Minecraft)(Object)this;
+        boolean clicked=original.call(key);
+        return SilentAutoEat.filterWorldSwapClick(minecraft,key==minecraft.options.keySwapOffhand,clicked);
+    }
+
+    @WrapOperation(
             method="handleKeybinds",
             at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;releaseUsingItem(Lnet/minecraft/world/entity/player/Player;)V"),
             require=0
     )
-    private void ddstweak$silentAutoEatKeepUsing(MultiPlayerGameMode gameMode,Player player){
+    private void ddstweak$silentAutoEatKeepUsing(MultiPlayerGameMode gameMode,Player player,Operation<Void> original){
         if(!(player instanceof LocalPlayer)||!SilentAutoEat.ownsUse((LocalPlayer)player))
-            gameMode.releaseUsingItem(player);
+            original.call(gameMode,player);
     }
 }

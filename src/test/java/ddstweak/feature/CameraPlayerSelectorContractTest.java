@@ -22,7 +22,7 @@ final class CameraPlayerSelectorContractTest {
         assertFalse(feature.contains("ClientTickEvents"));
     }
 
-    @Test void configuredTemplatesAreSentWithoutClientCapabilityFiltering() throws Exception {
+    @Test void configuredTemplatesAreSentWithoutClientAuthorizationFiltering() throws Exception {
         String compat=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraSelectorCompat.java");
         String feature=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraPlayerSelectorFeature.java");
         String profile=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraCommandProfile.java");
@@ -74,7 +74,7 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(screen.contains("Items.END_PORTAL_FRAME"));
         assertTrue(screen.contains("Items.ENDER_EYE"));
         assertTrue(screen.contains("Items.COMPASS"));
-        assertTrue(screen.contains("MAX_VISIBLE=5"));
+        assertTrue(screen.contains("MAX_DESTINATION_VISIBLE=5"));
         assertTrue(screen.contains("CameraBackground.navigationTop(height)"));
         assertTrue(screen.contains("l.destinationY"));
         assertFalse(screen.contains("centered(graphics,\"+\""));
@@ -83,7 +83,7 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(screen.contains("ScreenRenderCompat.fill(graphics,plusX-1,plusY-4,plusX+1,plusY+4,plusColor)"));
         assertTrue(screen.contains("addHover?0xE8FFFFFF:0x547E858B"));
         assertTrue(screen.contains("destinations.size()+1"));
-        assertTrue(screen.contains("Math.max(0,l.capacity-1)"));
+        assertTrue(screen.contains("Math.max(0,l.destinationCapacity-1)"));
         assertTrue(screen.contains("new CameraDestinationEditorScreen(this,null)"));
     }
 
@@ -368,10 +368,16 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(screen.contains("hover?0x58000000:0x22000000"));
         assertTrue(screen.contains("0x547E858B"));
         assertTrue(screen.contains("if(hover)CameraSlotRender.fill(graphics,x,y,SLOT,SLOT")); // avatars retain hover-only frames
-        assertTrue(screen.contains("private List<Component> tooltip("));
+        assertTrue(screen.contains("private List<CameraTooltipLine> tooltip("));
         assertTrue(screen.contains("MinecraftCompat.grayLiteral"));
-        assertTrue(screen.contains("setTooltipForNextFrame(font,lines,Optional.empty()"));
-        assertTrue(screen.contains("renderComponentTooltip(graphics,lines,mouseX,mouseY)"));
+        assertTrue(screen.contains("renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>of(new CameraTooltipRuleComponent(bodyWidth))"));
+        assertTrue(screen.contains("renderComponentTooltip(graphics,legacy,mouseX,mouseY)"));
+        assertTrue(screen.contains("CameraTooltipRuleComponent"));
+        assertTrue(screen.contains("CameraTooltipDivider.drawLegacyRule"));
+        assertTrue(screen.contains("graphics.renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>empty()"));
+        assertTrue(screen.contains("CameraTooltipContentComponent"));
+        assertTrue(screen.contains("CameraTooltipLine.description("));
+        assertTrue(screen.contains("CameraTooltipLine.command("));
         assertTrue(screen.contains("groupLabel(graphics,\"dds-tweak.camera.group.fake\""));
         assertTrue(screen.contains("groupLabel(graphics,\"dds-tweak.camera.group.real\""));
         assertTrue(screen.contains("CameraBackground.drawNavigationRules(graphics,width,l.top)"));
@@ -390,13 +396,18 @@ final class CameraPlayerSelectorContractTest {
         assertFalse(screen.contains("dds-tweak.camera.offline"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_DIRECT_TP"));
         String compat=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraSelectorCompat.java");
-        assertFalse(compat.contains("connection.getCommands().getRoot()"));
+        // The command tree gates only the standard independent XTP template.
+        // Other templates still dispatch without client-side authorization filtering.
+        assertTrue(compat.contains("supportsCrossServerTeleport(Minecraft minecraft)"));
+        assertTrue(compat.contains("getChild(\"xtp\")"));
+        assertFalse(compat.contains("getChild(\"ctp\")"));
+        assertFalse(compat.contains("if(!supportsCrossServerTeleport(minecraft))return false;"));
         assertFalse(compat.contains("root.getChild(rootName)"));
         assertTrue(compat.contains("static boolean configured(CameraCommandProfile profile,CameraCommandProfile.Action action)"));
         assertTrue(compat.contains("CameraCommandProfile.validate(action,profile.get(action))==null"));
         assertTrue(compat.contains("if(!configured(profile,action))return false;"));
         assertFalse(screen.contains("CameraSelectorCompat.available(minecraft,profile,action)"));
-        assertTrue(screen.contains("lines.add(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)))"));
+        assertTrue(screen.contains("CameraTooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)))"));
         assertFalse(screen.contains("MinecraftCompat.grayTranslatable(\"dds-tweak.camera.unsupported\")"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_DIRECT_TP"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_FOLLOW"));
@@ -496,7 +507,9 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(screen.contains("top+DIMENSION_Y,fakeY,realY,top+DESTINATION_Y,top+ACTION_Y"));
         assertTrue(screen.contains("boolean both=!fake.isEmpty()&&!realRow.isEmpty()"));
         assertTrue(config.contains("enum Tab { PLAYER, CAMERA, DESTINATION }"));
-        assertTrue(config.contains("new EditBox[3]"));
+        assertTrue(config.contains("new EditBox[4]"));
+        assertFalse(config.contains("autoButton"));
+        assertTrue(config.contains("CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP"));
         assertTrue(config.contains("private boolean handleOptionClick(double mouseX,double mouseY,int button)"));
         assertTrue(config.contains("modeButtons[1]=button(x+half+GAP,y+68"));
         assertTrue(config.contains("private boolean handleOptionClick("));
@@ -511,7 +524,9 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(config.contains("dds-tweak.camera.command.title"));
         for(String lang:new String[]{"zh_cn","en_us","zh_tw"}){
             String content=read("src/main/resources/assets/dds-tweak/lang/"+lang+".json");
-            assertTrue(content.contains("dds-tweak.camera.tooltip.mouse.shiftLeft"));
+            assertTrue(content.contains("dds-tweak.camera.tooltip.mouse.altLeft"));
+            assertTrue(content.contains("dds-tweak.camera.tooltip.mouse.ctrlLeft"));
+            assertTrue(content.contains("dds-tweak.camera.tooltip.xtpUnavailable"));
             assertFalse(content.contains("dds-tweak.camera.tooltip.noRightAction"));
             assertTrue(content.contains("dds-tweak.camera.command.tab.player"));
             assertTrue(content.contains("dds-tweak.camera.command.tab.destination"));
@@ -548,7 +563,10 @@ final class CameraPlayerSelectorContractTest {
     @Test void gesturesAndCommandsAreIndependent() throws Exception {
         String screen=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraPlayerSelectorScreen.java");
         String config=read("src/main/java/ddstweak/feature/cameraplayerselector/CameraCommandConfigScreen.java");
-        assertTrue(screen.contains("CameraSelectorCompat.shiftDown(minecraft)?CameraCommandProfile.Action.PLAYER_DIRECT_TP"));
+        assertTrue(screen.contains("CameraCommandProfile.playerAction(left,right,"));
+        assertTrue(screen.contains("MinecraftCompat.altDown(minecraft)"));
+        assertTrue(screen.contains("MinecraftCompat.controlDown(minecraft)"));
+        assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_TP"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_FOLLOW"));
         assertTrue(screen.contains("CameraCommandProfile.Mode.SEPARATE"));

@@ -13,7 +13,7 @@ import java.util.UUID;
  * path and permits a local file path entered by the user, never by a remote server.
  */
 public final class CarpetRulePresetTransfer {
-    private static final int MAX_BYTES=4*1024*1024;
+    private static final int MAX_BYTES=8*1024*1024;
     private CarpetRulePresetTransfer(){}
 
     public static Path exchangeFile(){

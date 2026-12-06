@@ -28,6 +28,18 @@ public final class SilentAutoEatFoodRules {
         return true;
     }
 
+    /** Known vanilla single-item container remainders; never accept an arbitrary replacement. */
+    static boolean isSingleUseRemainder(ItemStack food,ItemStack actual){
+        if(food.isEmpty()||food.getCount()!=1)return false;
+        if(actual.isEmpty())return true;
+        if(actual.getCount()!=1)return false;
+        String id=SilentAutoEatCompat.itemId(food),remainder=SilentAutoEatCompat.itemId(actual);
+        if("minecraft:bowl".equals(remainder))
+            return "minecraft:mushroom_stew".equals(id)||"minecraft:rabbit_stew".equals(id)
+                    ||"minecraft:beetroot_soup".equals(id)||"minecraft:suspicious_stew".equals(id);
+        return "minecraft:glass_bottle".equals(remainder)&&"minecraft:honey_bottle".equals(id);
+    }
+
     static boolean sameStackIgnoringCount(ItemStack first,ItemStack second){
         if(first==null||second==null)return false;
         if(first.isEmpty()||second.isEmpty())return first.isEmpty()&&second.isEmpty();

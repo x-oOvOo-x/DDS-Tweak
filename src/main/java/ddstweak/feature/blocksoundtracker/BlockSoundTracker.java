@@ -2,7 +2,7 @@ package ddstweak.feature.blocksoundtracker;
 
 //#if MC >= 12111
 import ddstweak.config.Configs;
-import fi.dy.masa.malilib.event.RenderEventHandler;
+import ddstweak.core.world.overlay.WorldOverlayManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -38,7 +38,7 @@ public final class BlockSoundTracker {
         initialized=true;
         Minecraft.getInstance().getSoundManager().addListener((sound,ignored,range)->onSound(sound));
         ClientTickEvents.END_CLIENT_TICK.register(BlockSoundTracker::tick);
-        RenderEventHandler.getInstance().registerWorldLastRenderer(BlockSoundRenderer.INSTANCE);
+        WorldOverlayManager.registerLayer("ddstweak:block_sound_tracker", 100, BlockSoundRenderer::render);
         Configs.Visual.BLOCK_SOUND_TRACKER.getKeybind().setCallback((action,key)->{
             Configs.Visual.BLOCK_SOUND_TRACKER.toggleBooleanValue();
             if(!Configs.Visual.BLOCK_SOUND_TRACKER.getBooleanValue())clear();

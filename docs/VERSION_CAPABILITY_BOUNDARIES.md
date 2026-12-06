@@ -30,6 +30,8 @@ Example: Helpful Hitboxes uses different outline hooks before and after Minecraf
 | Feature | Minimum Minecraft | Unsupported targets must omit |
 | --- | --- | --- |
 | `chatTooltipOcclusion` | 1.15.2 | config, feature package, Mixin package and Mixin registrations; 1.14.4 lacks the command-suggestion overlay used for occlusion |
+| `cameraPlayerSelector` | 1.16.1 | Camera selector config keys, R hotkey registration, GUI entries and the complete `ddstweak/feature/cameraplayerselector/` implementation; the first active build target with support is 1.16.5 |
+| `miniHudIndependentInventoryPreview` | 1.21.1 | Visual config, preview bridge and MiniHUD render Mixin; existing MiniHUD player-inventory adapter remains unchanged |
 | `compactStatusEffects` | 1.21.1 | config, feature package, Mixin package and Mixin registrations; 1.21.1 and 1.21.2+ renderer generations are selected separately |
 | `noCommandConfirm` | 1.21.6 | config, feature package, Mixin package and Mixin registration |
 | `happyGhastRidingSpeed` | 1.21.6 | config, feature package, Mixin package and Mixin registrations |
@@ -37,8 +39,15 @@ Example: Helpful Hitboxes uses different outline hooks before and after Minecraf
 | `betterSnowCoverage` | 1.21.11 | config and feature package; rendering uses Fabric model/renderer APIs instead of renderer-specific Mixins |
 | `locatorHeads` | 1.21.8 | Locator feature and Mixin packages, four Mixin registrations and Visual config; earlier target JARs omit the entire client-only locator implementation |
 | `blockSoundTracker` | 1.21.11 | Visual config, sound-tracker classes and event Mixin; unavailable on older targets |
+| `netherPortalSideRendering` | 1.14.4 | Visual config, ModelBakery model extension and generation-specific internal-face culling; unsupported targets omit the setting and implementation |
+| `endPortalSideRendering` | 1.14.4 | Visual config and End Portal block-entity Mixin, with renderer-specific side-height adapters; unsupported targets omit the setting and implementation |
 | `shulkerRestock` | 1.14.4 | Tweaks config and restock client classes on every active version; server `autoRestock` authority remains in CDA |
 | `tabFakePlayersLast` | 1.21.11 | Visual config, Tab grouping classes and Mixin; legacy Tab behavior remains unchanged |
+| `redstoneInspector` | 1.21.11 | Visual options, inspect/rescan hotkeys, GUI/initialization and redstone inspection classes |
+| `fakePlayerDistance` | 1.21.11 | Visual range options, editor/preview hotkeys, GUI and distance integration classes; compatible CDA required |
+| `litematicaReplacePreserveState` | 1.21.11 | Tweaks config, state planner, runtime adapter and optional Litematica Mixins; all excluded on older targets |
+
+The replacement adapter additionally requires a stable Litematica patch within the bounded API-reviewed range for each of 1.21.11, 26.1.2, 26.2 and 26.3; see the feature version table. The GUI and optional Mixin activation share that same gate. See [replacement documentation](features/litematica-state-replacement.md). Validated single-state pairs pass through the native replacement path; multi-state pairs use the enhanced local or native command task, including on Servux servers. The supported-version feedback hook filters exact vanilla no-match system messages within an owned command window and fails open on observed interference. Standard multiplayer fill generation now reduces exact state commands using bounded complete client observations of loaded command subregions, with full-plan fallback for incomplete observations. Client snapshots cannot guarantee server-side completeness. The optimized scan uses section palette checks only to reject missing states and reads the exact clipped coordinates for positive candidates; command arguments are cached per task. Standard enhanced multiplayer vanilla fill skips the native gamerule probe and does not modify server feedback settings; the original feedback preference is applied within the bounded client feedback window. Other routes retain native startup.
 
 ## Shulker Restock configuration (all active targets)
 
@@ -53,6 +62,8 @@ actual restocking still requires the matching CDA rule, protocol capability and
 server-side checks. A successful target build is not a substitute for testing
 the picker, saved lists and the CDA handshake in Minecraft.
 
+Camera navigation requires the CDA command-camera capability. CDA gates its Camera commands at Minecraft 1.16.1 (`MC >= 11601`); therefore DT removes the selector entirely on 1.14.4 and 1.15.2 rather than showing a UI that cannot pair with CDA. The Camera enabled option, player-name option, R hotkey, configuration rows, initialization and implementation package share this boundary. The artifact contract checks both persisted Tweaks config keys, the hotkey registration, the configuration-screen references, the initializer reference and the complete selector package in every final JAR.
+
 ## Adding a new version-limited feature
 
 Before implementation:
@@ -64,3 +75,12 @@ Before implementation:
 5. Run `buildAndGather`.
 
 `buildAndGather` is responsible for checking both sides of every registered boundary against the processed Mixin config and the final release JAR. A future feature such as a UI or render tweak that cannot exist on older targets must follow this contract instead of introducing no-op compatibility classes.
+
+
+The portal side-rendering minimum is now 1.14.4. 1.14.4–1.16.5 use the legacy BlockElement/ModelBakery and End Portal renderer adapters; Nether Portal culling targets Block through 1.15.2 and BlockBehaviour from 1.16.0; 1.17.1–1.18.2 use the legacy ModelBakery return hook; 1.19.4 and 1.20.1 use ModelLoadingPlugin. All four 1.17.1–1.20.1 runtime targets have passed user testing. P2e's 1.14.4, 1.15.2 and 1.16.5 runtime checks also passed; CI run 45771407805 completed buildAndGather for all 21 activeVersions.
+
+## MiniHUD beacon display boundaries (DT #242)
+
+The minimum for `miniHudCdaBeaconRange` is 1.17.1. MiniHUD already has a native placed-beacon overlay and handheld preview in this generation, but the handheld entry point changes by generation: 1.17.1 draws from `OverlayRendererBeaconRange.renderBeaconBoxForPlayer`; 1.18.2–1.20.6 draws from `OverlayRenderer.renderBeaconBoxForPlayer`; 1.21.1+ uses the dedicated `OverlayRendererHandheldBeaconRange`. Package the legacy placed and handheld Mixins from 1.17.1 and the modern quads/outlines and handheld Mixins from 1.21.1, selecting the applicable target with the optional Mixin plugin. Do **not** exclude the entire existing `ddstweak/mixin/integration/minihud/` folder, which contains an unrelated legacy inventory preview Mixin. `miniHudFreeCameraBeaconFix` is a separate 1.18.2+ option: the legacy renderer anchors `renderBeaconBoxForPlayer` to the real player, while 1.21.1+ retains its dedicated renderer update hook. The 1.17.1 legacy geometry override uses the real player when CDA range is enabled.
+
+The 1.14.4–1.16.5 DT versions are **explicitly excluded from this MiniHUD beacon display feature**, as confirmed by the user: historical MiniHUD has no matching beacon renderer and no fallback shall be developed. No feature config or Mixin should appear in those builds; all existing DT features must remain intact. Runtime tests remain mandatory for eligible versions.

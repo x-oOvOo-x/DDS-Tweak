@@ -1,5 +1,6 @@
 package ddstweak.feature.carpetrules;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -13,7 +14,10 @@ final class CarpetRulePresetStoreTest {
         targets.put(new CarpetRuleCatalog.RuleKey("carpet","x"),"true");
         targets.put(new CarpetRuleCatalog.RuleKey("tis","x"),"false");
         assertTrue(store.put("生电","example-server",1234L,false,targets));
-        CarpetRulePresetStore reloaded=CarpetRulePresetStore.parse(store.toJson());
+        String json = store.toJson();
+        assertTrue(json.contains(System.lineSeparator() + "  \"version\""));
+        assertTrue(json.endsWith(System.lineSeparator()));
+        CarpetRulePresetStore reloaded=CarpetRulePresetStore.parse(json);
         assertEquals(2,reloaded.get("生电").values().size());
         assertFalse(reloaded.get("生电").isSnapshot());
         assertEquals("example-server",reloaded.get("生电").source());
@@ -83,7 +87,8 @@ final class CarpetRulePresetStoreTest {
         assertEquals("true",store.get("renamed").values().get(key));
         assertEquals(CarpetRuleCommands.Mode.SET_DEFAULT,CarpetRulePresetStore.parse(store.toJson())
                 .get("renamed").applyMode());
-        assertTrue(store.toJson().contains("\"version\":2"));
+        assertEquals(2, new JsonParser().parse(store.toJson())
+                .getAsJsonObject().get("version").getAsInt());
 
         String old="{\"version\":1,\"presets\":[{\"name\":\"legacy\",\"source\":\"\",\"createdAt\":0,"
                 +"\"snapshot\":false,\"rules\":[{\"manager\":\"carpet\",\"rule\":\"x\",\"value\":\"true\"}]}]}";

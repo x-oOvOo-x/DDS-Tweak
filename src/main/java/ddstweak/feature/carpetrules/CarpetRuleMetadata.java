@@ -15,12 +15,31 @@ import java.util.Set;
  */
 public final class CarpetRuleMetadata {
     private final Map<CarpetRuleCatalog.RuleKey, Description> descriptions = new LinkedHashMap<>();
+    private final Map<CarpetRuleCatalog.RuleKey, java.util.List<String>> suggestions = new LinkedHashMap<>();
 
     public void put(CarpetRuleCatalog.RuleKey key, Description description) {
         descriptions.put(Objects.requireNonNull(key, "key"), Objects.requireNonNull(description, "description"));
     }
 
     public Description find(CarpetRuleCatalog.RuleKey key) { return descriptions.get(key); }
+
+    /** Local UI hints only; never creates rules or authorizes a server write. */
+    public void putSuggestions(CarpetRuleCatalog.RuleKey key,Collection<?> values){
+        if(key==null||values==null||values.isEmpty()||values.size()>16)return;
+        java.util.List<String> checked=new ArrayList<>(values.size());
+        for(Object value:values){
+            if(!(value instanceof String))return;
+            String text=(String)value;
+            if(text.isEmpty()||text.length()>80||text.indexOf('\n')>=0
+                    ||text.indexOf('\r')>=0||checked.contains(text))return;
+            checked.add(text);
+        }
+        suggestions.put(key,Collections.unmodifiableList(checked));
+    }
+
+    public java.util.List<String> suggestions(CarpetRuleCatalog.RuleKey key){
+        return suggestions.getOrDefault(key,Collections.emptyList());
+    }
 
     public static final class Description {
         private final String displayName;

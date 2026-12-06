@@ -21,6 +21,8 @@ final class StagingServerSlotEvidence<T> {
     private int menuId=-1,sourceSlot=-1,scratchSlot=-1;
     private T expectedSource,expectedScratch;
     private boolean sourceSeen,scratchSeen,conflicting;
+    private boolean legacyThreeClickRestore,legacySourceFinalSeen,legacyScratchFinalSeen;
+    private T legacySourceBefore,legacySourceIntermediate,legacyScratchBefore;
 
     StagingServerSlotEvidence(BiPredicate<T,T> same,UnaryOperator<T> snapshot){
         this.same=java.util.Objects.requireNonNull(same);
@@ -38,14 +40,47 @@ final class StagingServerSlotEvidence<T> {
         expectedScratch=snapshot.apply(scratch);
     }
 
+    /**
+     * 1.14.4 restores the offhand with three PICKUP clicks. Accept only the
+     * exact source/offhand intermediate layouts produced by that sequence,
+     * and treat any old layout after its slot has reached the final value as
+     * a late contradictory correction.
+     */
+    void armLegacyThreeClickRestore(int menuId,int sourceSlot,int scratchSlot,
+                                    T source,T scratch,T sourceBefore,
+                                    T sourceIntermediate,T scratchBefore){
+        arm(menuId,sourceSlot,scratchSlot,source,scratch);
+        if(this.menuId<0)return;
+        legacyThreeClickRestore=true;
+        legacySourceBefore=snapshot.apply(sourceBefore);
+        legacySourceIntermediate=snapshot.apply(sourceIntermediate);
+        legacyScratchBefore=snapshot.apply(scratchBefore);
+    }
+
     void observe(int packetMenuId,int packetSlot,T serverStack){
         if(menuId<0||packetMenuId!=menuId||serverStack==null)return;
         if(packetSlot==sourceSlot){
-            sourceSeen=true;
-            if(!same.test(serverStack,expectedSource))conflicting=true;
+            if(legacyThreeClickRestore){
+                if(same.test(serverStack,expectedSource)){
+                    sourceSeen=true;
+                    legacySourceFinalSeen=true;
+                }else if(legacySourceFinalSeen
+                        ||!same.test(serverStack,legacySourceBefore)
+                        &&!same.test(serverStack,legacySourceIntermediate))conflicting=true;
+            }else{
+                sourceSeen=true;
+                if(!same.test(serverStack,expectedSource))conflicting=true;
+            }
         }else if(packetSlot==scratchSlot){
-            scratchSeen=true;
-            if(!same.test(serverStack,expectedScratch))conflicting=true;
+            if(legacyThreeClickRestore){
+                if(same.test(serverStack,expectedScratch)){
+                    scratchSeen=true;
+                    legacyScratchFinalSeen=true;
+                }else if(legacyScratchFinalSeen||!same.test(serverStack,legacyScratchBefore))conflicting=true;
+            }else{
+                scratchSeen=true;
+                if(!same.test(serverStack,expectedScratch))conflicting=true;
+            }
         }
     }
 
@@ -74,6 +109,8 @@ final class StagingServerSlotEvidence<T> {
 
     boolean hasConflict(){return conflicting;}
 
+    boolean isLegacyThreeClickRestore(){return legacyThreeClickRestore;}
+
     void clear(){
         menuId=-1;
         sourceSlot=-1;
@@ -83,5 +120,11 @@ final class StagingServerSlotEvidence<T> {
         sourceSeen=false;
         scratchSeen=false;
         conflicting=false;
+        legacyThreeClickRestore=false;
+        legacySourceFinalSeen=false;
+        legacyScratchFinalSeen=false;
+        legacySourceBefore=null;
+        legacySourceIntermediate=null;
+        legacyScratchBefore=null;
     }
 }

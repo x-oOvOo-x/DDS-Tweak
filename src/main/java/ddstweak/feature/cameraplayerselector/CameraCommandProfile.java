@@ -17,6 +17,7 @@ final class CameraCommandProfile {
         PLAYER_TP("playerTeleport", "/c tp {player}", "player"),
         PLAYER_FOLLOW("playerFollow", "/c follow {player}", "player"),
         PLAYER_DIRECT_TP("playerDirectTeleport", "/tp {player}", "player"),
+        PLAYER_CROSS_SERVER_TP("playerCrossServerTeleport", "/xtp {player}", "player"),
         TOGGLE("toggleCommand", "/c"),
         ENTER("enterCommand", ""),
         EXIT("exitCommand", ""),
@@ -53,6 +54,24 @@ final class CameraCommandProfile {
     }
 
     String get(Action action){return templates.get(action);}
+    String labelKey(Action action){return "dds-tweak.camera.command.short."+action.key;}
+
+    /** A gesture selects exactly one action; unsupported modifier combinations do nothing. */
+    static Action playerAction(boolean left,boolean right,boolean shift,boolean alt,boolean control){
+        if(shift||(alt&&control)||left==right)return null;
+        if(right)return alt||control?null:Action.PLAYER_FOLLOW;
+        if(alt)return Action.PLAYER_DIRECT_TP;
+        if(control)return Action.PLAYER_CROSS_SERVER_TP;
+        return Action.PLAYER_TP;
+    }
+
+    /** Only the standard XTP template requires an advertised XTP root. */
+    boolean playerActionAvailable(Action action,boolean xtpAvailable){
+        if(action!=Action.PLAYER_CROSS_SERVER_TP)return true;
+        String template=get(action);
+        return xtpAvailable||!("/xtp {player}".equals(template)||"xtp {player}".equals(template));
+    }
+
     void set(Action action,String template){
         templates.put(action,template==null?"":template.trim());
         overridden.add(action);
@@ -94,7 +113,7 @@ final class CameraCommandProfile {
     }
 
     private static boolean allowed(Action action,String name) {
-        if (action==Action.PLAYER_TP||action==Action.PLAYER_FOLLOW||action==Action.PLAYER_DIRECT_TP)
+        if (action==Action.PLAYER_TP||action==Action.PLAYER_FOLLOW||action==Action.PLAYER_DIRECT_TP||action==Action.PLAYER_CROSS_SERVER_TP)
             return "player".equals(name);
         if (action==Action.DIMENSION) return "dimension".equals(name);
         if (action==Action.DESTINATION) return !"player".equals(name);

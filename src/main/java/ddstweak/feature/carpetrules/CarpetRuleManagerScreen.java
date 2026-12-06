@@ -35,6 +35,8 @@ import net.minecraft.client.input.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,7 +47,7 @@ import java.util.TreeSet;
  * Server-synchronized Carpet rule browser with separately reviewed temporary
  * and persistent changes. Local metadata cannot invent server rules.
  */
-public final class CarpetRuleManagerScreen extends Screen {
+public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
     static final int MARGIN=14, LIST_ROW=42, LIST_TOP=50, FOOTER=28, FIELD_H=18;
     private static final int CARD_TOP_INSET=36,CARD_BOTTOM_INSET=9;
     // Exact left/right edges of the individual rounded sidebar tab, not the parent panel.
@@ -59,7 +61,7 @@ public final class CarpetRuleManagerScreen extends Screen {
     private final CarpetRuleManagerInputHandler inputHandler=new CarpetRuleManagerInputHandler(this);
     CarpetRuleMetadata metadata = CarpetLocalMetadata.discover();
     private String metadataLanguage=CarpetRuleTranslations.language();
-    private long nextMetadataRefreshNs;
+    private final CarpetRuleMetadataRefresh metadataRefresh=new CarpetRuleMetadataRefresh();
     final CarpetRulePreferences preferences = CarpetRulePreferences.load();
     private CarpetRulePresetStore plans;
     private EditBox searchBox;
@@ -89,9 +91,8 @@ public final class CarpetRuleManagerScreen extends Screen {
     double mouseX=-1,mouseY=-1;
     String hoveredSourceLabel;
     CarpetRuleCatalog.RemoteRule hoveredRule,hoveredDefaultRule,hoveredFavoriteRule;
-    CarpetRuleCatalog.RuleKey choiceRule,defaultMenuRule;
+    CarpetRuleCatalog.RuleKey choiceRule;
     private boolean choiceFromList;
-    private int defaultMenuX,defaultMenuY,defaultMenuWidth;
     int choiceX,choiceY,choiceWidth,choiceOffset,choiceVisibleRows,descriptionOffset;
     private String category="";
     String group="";
@@ -112,6 +113,15 @@ public final class CarpetRuleManagerScreen extends Screen {
     private List<CarpetRuleSidebar.Entry> frameCategoryEntries,frameSidebarEntries;
     private Set<CarpetRuleCatalog.RuleKey> frameSavedDefaults;
     private Boolean frameDefaultsAvailable;
+    private long cachedCatalogRevision=-1,cachedIntegratedRevision=-1,
+            cachedAuthorityRevision=-1,cachedPreferencesRevision=-1;
+    private CarpetRuleMetadata cachedMetadata;
+    private CarpetRulePresetStore cachedPlans;
+    private String cachedQuery,cachedSidebarId;
+    private CarpetRuleSidebar.Kind cachedSidebarKind;
+    private List<CarpetRuleCatalog.RemoteRule> retainedUiRules,retainedVisibleRules;
+    private List<CarpetRuleSidebar.Entry> retainedSidebarEntries,retainedCategoryEntries;
+    private final Map<String,String> sourceNames=new HashMap<>();
 
     public CarpetRuleManagerScreen(Screen parent) {
         super(MinecraftCompat.translatable("dds-tweak.carpet_rules.title"));
@@ -120,34 +130,70 @@ public final class CarpetRuleManagerScreen extends Screen {
 
     @Override public boolean isPauseScreen(){return false;}
 
+    private void invalidateDerivedLists(){
+        retainedUiRules=null;
+        retainedVisibleRules=null;
+        retainedCategoryEntries=null;
+        retainedSidebarEntries=null;
+        sourceNames.clear();
+    }
+
     private void beginRenderFrame(){
         refreshLocalMetadata();
+        long catalogRevision=CarpetRuleClientNetwork.catalog().revision();
+        long integratedRevision=CarpetRuleClientNetwork.integratedRevision();
+        long authorityRevision=CarpetRuleAuthority.revision();
+        long preferenceRevision=preferences.revision();
+        if(catalogRevision!=cachedCatalogRevision||integratedRevision!=cachedIntegratedRevision
+                ||authorityRevision!=cachedAuthorityRevision||preferenceRevision!=cachedPreferencesRevision
+                ||metadata!=cachedMetadata||plans!=cachedPlans){
+            invalidateDerivedLists();
+            cachedCatalogRevision=catalogRevision;
+            cachedIntegratedRevision=integratedRevision;
+            cachedAuthorityRevision=authorityRevision;
+            cachedPreferencesRevision=preferenceRevision;
+            cachedMetadata=metadata;
+            cachedPlans=plans;
+        }
+        if(!java.util.Objects.equals(query,cachedQuery)||sidebarKind!=cachedSidebarKind
+                ||!java.util.Objects.equals(sidebarId,cachedSidebarId)){
+            retainedVisibleRules=null;
+            cachedQuery=query;
+            cachedSidebarKind=sidebarKind;
+            cachedSidebarId=sidebarId;
+        }
         renderFrameActive=true;
-        frameUiRules=null;
-        frameVisibleRules=null;
-        frameCategoryEntries=null;
-        frameSidebarEntries=null;
+        frameUiRules=retainedUiRules;
+        frameVisibleRules=vanillaMode()?null:retainedVisibleRules;
+        frameCategoryEntries=retainedCategoryEntries;
+        frameSidebarEntries=retainedSidebarEntries;
         frameSavedDefaults=null;
         frameDefaultsAvailable=null;
         if(!editingGroups)ensureSelectedRule();
         refreshOperationFeedback();
     }
 
-    /** A screen opened before CDA registered its rules must recover without restart. */
+    /** Retry late Carpet/CDA translations with bounded exponential backoff.
+     * Changes in rule identities or language take effect on the next frame.
+     */
     private void refreshLocalMetadata(){
+        CarpetRuleCatalog catalog=CarpetRuleClientNetwork.catalog();
+        if(!catalog.isReady())return;
         long now=System.nanoTime();
-        if(now<nextMetadataRefreshNs)return;
-        List<CarpetRuleCatalog.RemoteRule> rules=CarpetRuleClientNetwork.catalog().snapshot();
-        if(rules.isEmpty())return;
-        nextMetadataRefreshNs=now+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        CarpetRuleMetadata refreshed=CarpetLocalMetadata.discover();
+        long identities=catalog.identityRevision();
         String language=CarpetRuleTranslations.language();
-        // Preserve fuller results on partial joins, but honor explicit locale changes.
-        if(!language.equals(metadataLanguage)
-                ||metadataCoverage(refreshed,rules)>=metadataCoverage(metadata,rules)){
+        if(!metadataRefresh.due(identities,language,now))return;
+        List<CarpetRuleCatalog.RemoteRule> rules=catalog.snapshot();
+        if(rules.isEmpty())return;
+        int previousCoverage=metadataCoverage(metadata,rules);
+        CarpetRuleMetadata refreshed=CarpetLocalMetadata.discover();
+        int currentCoverage=metadataCoverage(refreshed,rules);
+        if(CarpetRuleMetadataRefresh.accept(metadataLanguage,language,
+                previousCoverage,currentCoverage)){
             metadata=refreshed;
             metadataLanguage=language;
         }
+        metadataRefresh.checked(identities,language,now,currentCoverage>previousCoverage);
     }
 
     private static int metadataCoverage(CarpetRuleMetadata source,
@@ -187,6 +233,10 @@ public final class CarpetRuleManagerScreen extends Screen {
     }
 
     private void endRenderFrame(){
+        retainedUiRules=frameUiRules;
+        if(!vanillaMode())retainedVisibleRules=frameVisibleRules;
+        retainedCategoryEntries=frameCategoryEntries;
+        retainedSidebarEntries=frameSidebarEntries;
         renderFrameActive=false;
         frameUiRules=null;
         frameVisibleRules=null;
@@ -211,6 +261,8 @@ public final class CarpetRuleManagerScreen extends Screen {
     }
 
     @Override protected void init(){
+        invalidateDerivedLists();
+        initRuleCanvas();
         plans=CarpetRulePresetStore.load();
         int searchX=listLeft()+6+SEARCH_ICON_SIZE+8;
         int searchWidth=Math.max(36,listWidth()-(searchX-listLeft())-CARD_RIGHT_INSET);
@@ -223,6 +275,7 @@ public final class CarpetRuleManagerScreen extends Screen {
         searchBox.setValue(query);
         searchBox.setResponder(v->{query=v;cardScroll.reset();});
         addCompat(searchBox);
+        searchBox.visible=searchOpen;
         if(narrow())addCompat(button(width-MARGIN-98,LIST_TOP+6,98,
                 tr("dds-tweak.carpet_rules.sidebar.open"),()->sidebarOverlay=!sidebarOverlay));
         addCompat(button(width-MARGIN-197,12,62,tr("dds-tweak.carpet_rules.history.tab"),
@@ -368,11 +421,16 @@ public final class CarpetRuleManagerScreen extends Screen {
     int detailGroupAssignY(){return detailModeY()+129;}
     void toggleSearch(){
         searchOpen=!searchOpen;
-        if(!searchOpen&&searchBox!=null){
-            searchBox.setValue("");
-            setFocused(null);
-        }else if(searchBox!=null){
+        if(searchBox==null)return;
+        if(searchOpen){
+            // Reveal the field before focusing: IME integrations check visibility on focus.
+            // 先显示再聚焦，避免输入法在隐藏状态下忽略焦点通知。
+            searchBox.visible=true;
             setFocused(searchBox);
+        }else{
+            setFocused(null);
+            searchBox.visible=false;
+            searchBox.setValue("");
         }
     }
 
@@ -519,7 +577,7 @@ public final class CarpetRuleManagerScreen extends Screen {
         }
         return CarpetRuleValueTypes.booleanEditor(rule.value(),
                 CarpetRuleClientNetwork.definitionDefault(rule.key()),
-                CarpetRuleClientNetwork.suggestions(rule.key()));
+                ruleSuggestions(rule.key()));
     }
 
     private boolean booleanRule(){
@@ -603,7 +661,7 @@ public final class CarpetRuleManagerScreen extends Screen {
     private void openValuePicker(){
         CarpetRuleCatalog.RemoteRule current=detailRule();
         if(current==null)return;
-        List<String> values=CarpetRuleClientNetwork.suggestions(current.key());
+        List<String> values=ruleSuggestions(current.key());
         openChoices(current,false,detailLeft()+detailWidth()-12,
                 detailTargetY()+FIELD_H+2,0);
     }
@@ -637,7 +695,7 @@ public final class CarpetRuleManagerScreen extends Screen {
         return rule!=null&&!isBoolean(rule)
                 &&CarpetRuleNumericValue.editable(rule.value(),
                         definitionDefault(rule),
-                        !CarpetRuleClientNetwork.suggestions(rule.key()).isEmpty());
+                        !ruleSuggestions(rule.key()).isEmpty());
     }
 
     void beginInlineNumber(CarpetRuleCatalog.RemoteRule rule){
@@ -652,7 +710,8 @@ public final class CarpetRuleManagerScreen extends Screen {
         inlineNumberBox.setCursorPosition(0);
         inlineNumberBox.setHighlightPos(0);
         reviewing=false;
-        setFocused(inlineNumberBox);
+        positionInlineNumber(visible());
+        if(inlineNumberBox.visible)setFocused(inlineNumberBox);
     }
 
     /** Enter sends one temporary command; reject invalid input without closing the editor. */
@@ -675,8 +734,8 @@ public final class CarpetRuleManagerScreen extends Screen {
             }
         }
         inlineNumberKey=null;
-        inlineNumberBox.visible=false;
         setFocused(null);
+        setInlineNumberVisible(false);
         if(save){
             selected=key;
             editMode=CarpetRuleCommands.Mode.TEMPORARY;
@@ -685,30 +744,51 @@ public final class CarpetRuleManagerScreen extends Screen {
         return true;
     }
 
+    private void setInlineNumberVisible(boolean visible){
+        if(inlineNumberBox==null)return;
+        if(!visible&&getFocused()==inlineNumberBox)setFocused(null);
+        inlineNumberBox.visible=visible;
+    }
+
     void positionInlineNumber(List<CarpetRuleCatalog.RemoteRule> rules){
         if(inlineNumberBox==null)return;
-        inlineNumberBox.visible=false;
-        if(inlineNumberKey==null)return;
-        for(int i=0;i<rules.size();i++){
-            if(!inlineNumberKey.equals(rules.get(i).key()))continue;
-            int y=cardScroll.top(cardViewportTop(),i)+9;
-            if(y<cardViewportTop()||y+18>cardViewportBottom())return;
-            int right=listLeft()+listWidth()-CARD_RIGHT_INSET;
-            inlineNumberBox.setX(CarpetRuleListScroll.choiceX(right)+rowValueShift());
-            inlineNumberBox.setWidth(CarpetRuleListScroll.CHOICE_WIDTH);
-            //#if MC >= 11903
-            inlineNumberBox.setY(y);
-            //#else
-            //$$ inlineNumberBox.y=y;
-            //#endif
-            inlineNumberBox.visible=true;
-            return;
+        if(inlineNumberKey!=null){
+            for(int i=0;i<rules.size();i++){
+                if(!inlineNumberKey.equals(rules.get(i).key()))continue;
+                int y=cardScroll.top(cardViewportTop(),i)+9;
+                if(y<cardViewportTop()||y+18>cardViewportBottom())break;
+                int right=listLeft()+listWidth()-CARD_RIGHT_INSET;
+                inlineNumberBox.setX(CarpetRuleListScroll.choiceX(right)+rowValueShift());
+                inlineNumberBox.setWidth(CarpetRuleListScroll.CHOICE_WIDTH);
+                //#if MC >= 11903
+                inlineNumberBox.setY(y);
+                //#else
+                //$$ inlineNumberBox.y=y;
+                //#endif
+                setInlineNumberVisible(true);
+                return;
+            }
         }
+        setInlineNumberVisible(false);
+    }
+
+    /**
+     * Use server-synchronized choices first. Local Carpet metadata may fill a
+     * missing list only in singleplayer and only for an already verified rule.
+     * A client-installed addon never supplies choices to a remote server.
+     */
+    java.util.List<String> ruleSuggestions(CarpetRuleCatalog.RuleKey key){
+        java.util.List<String> synced=CarpetRuleClientNetwork.suggestions(key);
+        if(!synced.isEmpty())return synced;
+        if(minecraft==null||minecraft.getSingleplayerServer()==null
+                ||CarpetRuleClientNetwork.catalog().get(key)==null)
+            return java.util.Collections.emptyList();
+        return metadata.suggestions(key);
     }
 
     boolean isChoiceRule(CarpetRuleCatalog.RemoteRule rule){
         return rule!=null&&!isBoolean(rule)
-                &&!CarpetRuleClientNetwork.suggestions(rule.key()).isEmpty();
+                &&!ruleSuggestions(rule.key()).isEmpty();
     }
 
     /** One in-screen dropdown for detail and list cards; never sends a command. */
@@ -719,7 +799,7 @@ public final class CarpetRuleManagerScreen extends Screen {
             choiceRule=null;
             return;
         }
-        List<String> options=CarpetRuleClientNetwork.suggestions(rule.key());
+        List<String> options=ruleSuggestions(rule.key());
         choiceRule=rule.key();
         choiceFromList=fromList;
         choiceOffset=0;
@@ -737,7 +817,7 @@ public final class CarpetRuleManagerScreen extends Screen {
 
     private boolean chooseFromPopup(double x,double y){
         if(choiceRule==null)return false;
-        List<String> options=CarpetRuleClientNetwork.suggestions(choiceRule);
+        List<String> options=ruleSuggestions(choiceRule);
         int h=CarpetRuleChoiceMenu.height(options.size(),choiceVisibleRows);
         if(inside(x,y,choiceX,choiceY,choiceWidth,h)){
             int index=CarpetRuleChoiceMenu.hit((int)y,choiceY,choiceOffset,options.size(),choiceVisibleRows);
@@ -826,7 +906,6 @@ public final class CarpetRuleManagerScreen extends Screen {
                     inside(mouseX,mouseY,x,y,CarpetRuleUiStyle.TARGET_ACTION_SIZE,FIELD_H)
                             ||choiceButton.isFocused(),choiceButton.active);
         }
-        if(defaultMenuRule!=null){renderDefaultMenu(g);return;}
         renderer.renderSourceTooltip(g);
         if(choiceRule==null){
             if(hoveredDefaultRule!=null){
@@ -869,10 +948,8 @@ public final class CarpetRuleManagerScreen extends Screen {
         if(texts.isEmpty())return;
         List<Component> tooltip=new ArrayList<>(texts.size());
         for(String text:texts)tooltip.add(MinecraftCompat.literal(text));
-        //#if MC >= 12106
-        g.setComponentTooltipForNextFrame(font,tooltip,(int)mouseX,(int)mouseY);
-        //#elseif MC >= 12000
-        //$$ g.renderComponentTooltip(font,tooltip,(int)mouseX,(int)mouseY);
+        //#if MC >= 12000
+        CarpetRuleNativeTooltip.draw(g,font,tooltip,(int)mouseX,(int)mouseY,width,height);
         //#elseif MC >= 11600
         //$$ renderComponentTooltip(g,tooltip,(int)mouseX,(int)mouseY);
         //#else
@@ -892,7 +969,7 @@ public final class CarpetRuleManagerScreen extends Screen {
             //#endif
     ){
         if(choiceRule==null)return;
-        List<String> values=CarpetRuleClientNetwork.suggestions(choiceRule);
+        List<String> values=ruleSuggestions(choiceRule);
         if(values.isEmpty()){choiceRule=null;return;}
         CarpetRuleMultiValue multi=CarpetRuleClientNetwork.multiValue(choiceRule);
         CarpetRuleCatalog.RemoteRule rule=CarpetRuleClientNetwork.catalog().get(choiceRule);
@@ -968,36 +1045,8 @@ public final class CarpetRuleManagerScreen extends Screen {
         feedback=tr("dds-tweak.carpet_rules.persistent_sent");
     }
 
-    private void openDefaultMenu(CarpetRuleCatalog.RemoteRule rule,int top,int right){
-        choiceRule=null;
-        defaultMenuRule=rule.key();
-        String label=defaultMenuLabel(rule.key());
-        defaultMenuWidth=Math.max(88,font.width(label)+20);
-        defaultMenuWidth=Math.min(defaultMenuWidth,Math.max(60,width-2*MARGIN));
-        defaultMenuX=Math.max(MARGIN,Math.min(
-                CarpetRuleListScroll.saveX(right)+20-defaultMenuWidth,width-MARGIN-defaultMenuWidth));
-        int below=top+CarpetRuleListScroll.CARD_HEIGHT+3;
-        defaultMenuY=below+26>cardViewportBottom()
-                ?Math.max(LIST_TOP,top-29):below;
-    }
-
-    private boolean handleDefaultMenuClick(double x,double y,int button){
-        CarpetRuleCatalog.RuleKey key=defaultMenuRule;
-        defaultMenuRule=null;
-        if(key==null)return false;
-        //#if MC >= 260300
-        //$$ boolean left=button==InputConstants.MOUSE_BUTTON_LEFT;
-        //#else
-        boolean left=button==0;
-        //#endif
-        if(left&&inside(x,y,defaultMenuX,defaultMenuY,defaultMenuWidth,26)){
-            CarpetRuleCatalog.RemoteRule current=CarpetRuleClientNetwork.catalog().get(key);
-            submitDefault(current,CarpetRuleCommands.Mode.REMOVE_DEFAULT);
-        }
-        return true; // Dismiss without clicking through to a rule behind this popup.
-    }
-
-    private boolean openDefaultMenuAt(double x,double y,int button){
+    /** Right-clicking the save icon removes an existing default without a popup. */
+    private boolean removeSavedDefaultAt(double x,double y,int button){
         //#if MC >= 260300
         //$$ if(button!=InputConstants.MOUSE_BUTTON_RIGHT)return false;
         //#else
@@ -1012,40 +1061,24 @@ public final class CarpetRuleManagerScreen extends Screen {
         int right=listLeft()+listWidth()-CARD_RIGHT_INSET;
         int top=cardScroll.top(cardViewportTop(),index);
         if(!inside(x,y,CarpetRuleListScroll.saveX(right),top+8,20,20))return false;
-        openDefaultMenu(rules.get(index),top,right);
+
+        CarpetRuleCatalog.RemoteRule rule=rules.get(index);
+        switch(CarpetRuleDefaultShortcut.evaluate(savedDefaultState(rule.key()),
+                CarpetRuleClientNetwork.canSubmit(rule.key(),CarpetRuleCommands.Mode.REMOVE_DEFAULT))){
+            case REMOVE:
+                submitDefault(rule,CarpetRuleCommands.Mode.REMOVE_DEFAULT);
+                break;
+            case NOT_SAVED:
+                feedback=tr("dds-tweak.carpet_rules.default_not_saved");
+                break;
+            case UNKNOWN:
+                feedback=tr("dds-tweak.carpet_rules.default_status_unknown");
+                break;
+            case UNAVAILABLE:
+                feedback=tr("dds-tweak.carpet_rules.unavailable");
+                break;
+        }
         return true;
-    }
-
-    private String defaultMenuLabel(CarpetRuleCatalog.RuleKey key){
-        if(!CarpetRuleClientNetwork.canSubmit(key,CarpetRuleCommands.Mode.REMOVE_DEFAULT))
-            return tr("dds-tweak.carpet_rules.unavailable");
-        return tr("dds-tweak.carpet_rules.default_remove_action");
-    }
-
-    private void renderDefaultMenu(
-            //#if MC >= 260100
-            //$$ GuiGraphicsExtractor g
-            //#elseif MC >= 12000
-            GuiGraphics g
-            //#elseif MC >= 11600
-            //$$ PoseStack g
-            //#else
-            //$$ Object g
-            //#endif
-    ){
-        if(defaultMenuRule==null)return;
-        rounded(g,defaultMenuX-1,defaultMenuY-1,
-                defaultMenuX+defaultMenuWidth+1,defaultMenuY+27,5,0xFF94BDB0);
-        rounded(g,defaultMenuX,defaultMenuY,
-                defaultMenuX+defaultMenuWidth,defaultMenuY+26,4,0xFF222931);
-        boolean available=CarpetRuleClientNetwork.canSubmit(
-                defaultMenuRule,CarpetRuleCommands.Mode.REMOVE_DEFAULT);
-        if(available&&inside(mouseX,mouseY,defaultMenuX,defaultMenuY,defaultMenuWidth,26))
-            rounded(g,defaultMenuX+3,defaultMenuY+3,
-                    defaultMenuX+defaultMenuWidth-3,defaultMenuY+23,3,0xFF61473D);
-        draw(g,fit(defaultMenuLabel(defaultMenuRule),defaultMenuWidth-16),
-                defaultMenuX+8,defaultMenuY+9,
-                available?0xFFFFE3D9:0xFFB9BEC3);
     }
 
     void selectMode(CarpetRuleCommands.Mode mode){
@@ -1464,7 +1497,7 @@ public final class CarpetRuleManagerScreen extends Screen {
                     ?"dds-tweak.carpet_rules.sidebar.carpet_fallback"
                     :"dds-tweak.carpet_rules.sidebar.carpet");
             case OWNER:return CarpetRuleSidebar.sourceShortLabel(entry.id(),
-                    CarpetRuleClientNetwork.sourceDisplayName(entry.id()));
+                    sourceDisplayName(entry.id()));
             case UNKNOWN:return tr("dds-tweak.carpet_rules.sidebar.unknown");
             case FAVORITES:return tr("dds-tweak.carpet_rules.sidebar.favorites");
             case MODIFIED:return tr("dds-tweak.carpet_rules.sidebar.modified");
@@ -1480,6 +1513,13 @@ public final class CarpetRuleManagerScreen extends Screen {
             default:return entry.id();
         }
     }
+    String sourceDisplayName(String owner){
+        if(sourceNames.containsKey(owner))return sourceNames.get(owner);
+        String result=CarpetRuleClientNetwork.sourceDisplayName(owner);
+        sourceNames.put(owner,result);
+        return result;
+    }
+
     void selectSidebar(CarpetRuleSidebar.Entry entry){
         if(!entry.selectable())return;
         sidebarKind=entry.kind();
@@ -1505,45 +1545,61 @@ public final class CarpetRuleManagerScreen extends Screen {
     //$$     refreshConnection();
     //$$     beginRenderFrame();
     //$$     try{
-    //$$         renderBase(g);renderer.renderDetails(g,mx,my);super.extractRenderState(g,mx,my,pt);renderOverlays(g);
+    //$$         int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$         renderRuleCanvas(g,()->{
+    //$$             renderBase(g);renderer.renderDetails(g,ux,uy);
+    //$$             super.extractRenderState(g,ux,uy,pt);renderOverlays(g);
+    //$$         });
     //$$     }finally{endRenderFrame();}
     //$$ }
     //#elseif MC >= 12002
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float pt){
-        //#if MC >= 12005
-        // No vanilla blur: CarpetRuleUiStyle draws the same in-world mask as MaLiLib.
-        //#else
-        //$$ // No vanilla background; the shared MaLiLib-style mask owns this layer.
-        //#endif
+        // MaLiLib-style mask is drawn by CarpetRuleUiStyle.
     }
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
         refreshConnection();
         beginRenderFrame();
         try{
             renderCarpetBlur(g,pt);
-            renderBase(g);renderer.renderDetails(g,mx,my);super.render(g,mx,my,pt);renderOverlays(g);
+            int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+            renderRuleCanvas(g,()->{
+                renderBase(g);renderer.renderDetails(g,ux,uy);
+                super.render(g,ux,uy,pt);renderOverlays(g);
+            });
         }finally{endRenderFrame();}
     }
     //#elseif MC >= 12000
     //$$ @Override public void render(GuiGraphics g,int mx,int my,float pt){
-    //$$     refreshConnection();
-    //$$     beginRenderFrame();
-    //$$     try{renderBase(g);renderer.renderDetails(g,mx,my);super.render(g,mx,my,pt);renderOverlays(g);}
-    //$$     finally{endRenderFrame();}
+    //$$     refreshConnection();beginRenderFrame();
+    //$$     try{
+    //$$         int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$         renderRuleCanvas(g,()->{
+    //$$             renderBase(g);renderer.renderDetails(g,ux,uy);
+    //$$             super.render(g,ux,uy,pt);renderOverlays(g);
+    //$$         });
+    //$$     }finally{endRenderFrame();}
     //$$ }
     //#elseif MC >= 11600
     //$$ @Override public void render(PoseStack g,int mx,int my,float pt){
-    //$$     refreshConnection();
-    //$$     beginRenderFrame();
-    //$$     try{renderBase(g);renderer.renderDetails(g,mx,my);super.render(g,mx,my,pt);renderOverlays(g);}
-    //$$     finally{endRenderFrame();}
+    //$$     refreshConnection();beginRenderFrame();
+    //$$     try{
+    //$$         int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$         renderRuleCanvas(g,()->{
+    //$$             renderBase(g);renderer.renderDetails(g,ux,uy);
+    //$$             super.render(g,ux,uy,pt);renderOverlays(g);
+    //$$         });
+    //$$     }finally{endRenderFrame();}
     //$$ }
     //#else
     //$$ @Override public void render(int mx,int my,float pt){
-    //$$     refreshConnection();
-    //$$     beginRenderFrame();
-    //$$     try{renderBase(null);renderer.renderDetails(null,mx,my);super.render(mx,my,pt);renderOverlays(null);}
-    //$$     finally{endRenderFrame();}
+    //$$     refreshConnection();beginRenderFrame();
+    //$$     try{
+    //$$         int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$         renderRuleCanvas(null,()->{
+    //$$             renderBase(null);renderer.renderDetails(null,ux,uy);
+    //$$             super.render(ux,uy,pt);renderOverlays(null);
+    //$$         });
+    //$$     }finally{endRenderFrame();}
     //$$ }
     //#endif
 
@@ -1561,6 +1617,15 @@ public final class CarpetRuleManagerScreen extends Screen {
     }
     //#endif
 
+    /** Hidden text fields must not retain keyboard/IME focus after a panel switch.
+     * 隐藏输入框时同步释放焦点，防止输入法状态残留。
+     */
+    private void setInputVisible(EditBox box,boolean visible){
+        if(box==null)return;
+        if(!visible&&getFocused()==box)setFocused(null);
+        box.visible=visible;
+    }
+
     private void renderBase(
             //#if MC >= 260100
             //$$ GuiGraphicsExtractor g
@@ -1577,12 +1642,12 @@ public final class CarpetRuleManagerScreen extends Screen {
         boolean editVisible=hasDetail&&!editingGroups&&!sidebarOverlay
                 &&(!narrow()||narrowDetails)&&listHeight()>detailTargetY()-LIST_TOP+62;
         boolean binary=booleanRule()&&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT;
-        if(searchBox!=null)searchBox.visible=searchOpen&&!editingGroups&&!sidebarOverlay
-                &&(!narrow()||!narrowDetails);
-        if(targetBox!=null)targetBox.visible=editVisible&&!binary&&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT;
+        setInputVisible(searchBox,searchOpen&&!editingGroups&&!sidebarOverlay
+                &&(!narrow()||!narrowDetails));
+        setInputVisible(targetBox,editVisible&&!binary&&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT);
         if(choiceButton!=null)choiceButton.visible=editVisible&&!binary
                 &&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT
-                &&!CarpetRuleClientNetwork.suggestions(detail.key()).isEmpty();
+                &&!ruleSuggestions(detail.key()).isEmpty();
 
         if(targetBox!=null){
             int right=choiceButton!=null&&choiceButton.visible?detailChoiceX():detailResetX();
@@ -1596,7 +1661,7 @@ public final class CarpetRuleManagerScreen extends Screen {
         boolean showMode=hasDetail&&!editingGroups&&!sidebarOverlay
                 &&(!narrow()||narrowDetails)&&showDefaults();
 
-        if(groupNameBox!=null)groupNameBox.visible=editingGroups;
+        setInputVisible(groupNameBox,editingGroups);
         if(createGroupButton!=null)createGroupButton.visible=editingGroups;
         if(renameGroupButton!=null)renameGroupButton.visible=editingGroups;
         if(deleteGroupButton!=null)deleteGroupButton.visible=editingGroups;
@@ -1623,7 +1688,6 @@ public final class CarpetRuleManagerScreen extends Screen {
             if(VanillaGameRules.received()&&!vanillaReadyWas)refreshTarget();
             vanillaReadyWas=VanillaGameRules.received();
         }else vanillaReadyWas=false;
-        CarpetRuleUiStyle.background(g,width,height);
         draw(g,tr("dds-tweak.carpet_rules.title"),MARGIN,17,0xFFFFFFFF);
         String subtitle=tr("dds-tweak.carpet_rules.server_only");
         draw(g,subtitle,MARGIN,32,0xFFAAAAAA);
@@ -1651,7 +1715,6 @@ public final class CarpetRuleManagerScreen extends Screen {
         query="";
         searchOpen=false;
         choiceRule=null;
-        defaultMenuRule=null;
         descriptionOffset=0;
         offset=0;
         narrowDetails=false;
@@ -1804,11 +1867,11 @@ public final class CarpetRuleManagerScreen extends Screen {
 
     //#if MC >= 12109
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick){
+        event=virtualMouse(event);
         if(inlineNumberKey!=null&&!inputHandler.insideInlineNumber(event.x(),event.y())
                 &&!finishInlineNumber(true))return true;
-        if(defaultMenuRule!=null)return handleDefaultMenuClick(event.x(),event.y(),event.button());
-        if(openDefaultMenuAt(event.x(),event.y(),event.button()))return true;
         if(choiceRule!=null)return chooseFromPopup(event.x(),event.y());
+        if(removeSavedDefaultAt(event.x(),event.y(),event.button()))return true;
         if(super.mouseClicked(event,doubleClick)){
             if(getFocused() instanceof Button)setFocused(null);
             return true;
@@ -1817,10 +1880,10 @@ public final class CarpetRuleManagerScreen extends Screen {
     }
     //#else
     //$$ @Override public boolean mouseClicked(double x,double y,int button){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(inlineNumberKey!=null&&!inputHandler.insideInlineNumber(x,y)&&!finishInlineNumber(true))return true;
-    //$$     if(defaultMenuRule!=null)return handleDefaultMenuClick(x,y,button);
-    //$$     if(openDefaultMenuAt(x,y,button))return true;
     //$$     if(choiceRule!=null)return chooseFromPopup(x,y);
+    //$$     if(removeSavedDefaultAt(x,y,button))return true;
     //$$     if(super.mouseClicked(x,y,button)){
     //$$         if(getFocused() instanceof Button)setFocused(null);
     //$$         return true;
@@ -1832,11 +1895,13 @@ public final class CarpetRuleManagerScreen extends Screen {
 
     //#if MC >= 12002
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        x=virtualMouseX(x);y=virtualMouseY(y);
         if(inputHandler.scroll(x,y,vertical))return true;
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
     //#else
     //$$ @Override public boolean mouseScrolled(double x,double y,double vertical){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(inputHandler.scroll(x,y,vertical))return true;
     //$$     return super.mouseScrolled(x,y,vertical);
     //$$ }

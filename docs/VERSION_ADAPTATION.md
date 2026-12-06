@@ -11,6 +11,27 @@
 - 实测基线：1.20.1 安装 DT 后打开普通箱子和潜影盒时缺少背景遮罩；1.20.4、1.20.6 以及 1.21.1 及以上的相关遮罩已由用户反馈正常。1.20.2 的旧构建在进入游戏前因 BookScroll Mixin 方法签名不匹配而崩溃，遮罩尚无法验收。其他 1.20.1 以下版本仅有源码层面的同类风险，不能列为实机 FAIL。
 - 修复验收应覆盖箱子、潜影盒、Provider 背包与末影箱，分别核查受影响旧版本、1.20.2 的启动和遮罩、1.20.4/1.20.6 的视觉回归、26.x extractor；`buildAndGather` 的全版本构建成功不能代替运行时验证。
 
+### 传送门侧面渲染（DT #249）
+
+- 核心 1.21.11 与 26.1.2–26.3 已通过首轮实测；P2a 的 1.21.5、1.21.8、1.21.9、1.21.10 已通过 CI 和用户实测；P2b 的 1.20.2、1.20.4、1.20.6、1.21.1、1.21.3、1.21.4 已通过 CI 和用户实测；P2c 新增 1.19.4、1.20.1，P2d 新增 1.17.1、1.18.2，均已通过用户实测。P2e 新增 1.14.4、1.15.2、1.16.5，均已通过实机验收；CI #45771407805 的 buildAndGather 已通过全部 21 个 activeVersions。1.14.4、1.15.2 验收了末地门底面、四周闭合及实体遮挡；1.16.5 验收了启动和下界门同轴内部面剔除。1.14.4 使用旧版 BufferBuilder.vertex 末地门侧高适配；1.15.2–1.16.5 使用 11-float renderFace/getOffset 适配；1.17.1–1.21.8 继续使用既有渲染入口，1.21.9–1.21.11 使用抽取的渲染状态。最终目标仍为全部可实现的 activeVersions。
+- Fabric 模型加载 ID 接口与模型几何接口版本边界独立：1.20.2–1.20.6 使用 id()，1.21–1.21.3 使用可为空的 resourceId()（跳过顶层模型回调），1.21.4+ 恢复 id()。CI 45732512665 在 1.21.1 发现缺失方法，依据 Fabric API 文档及 1.21.4 重构说明修正。
+- 1.14.4–1.21.4 下界门使用原版 BlockModel 元素列表、原版自动 UV；1.21 起面属性使用 record accessor，1.21.2 起保留元素 lightEmission。旧模型 accessor 仅随适用目标打包，不提高 Fabric API 依赖。
+- 下界门在模型加载阶段使用原版模型类型；26.3 元素着色参数由 boolean shade 改为方向覆盖，不能使用 NeoForge 扩展构造器。
+- 末地门保留原版特殊渲染路径；1.14.4 末地门使用原版 getOffset() 限制侧面上沿，1.15.2–1.16.5 使用单一 getOffset()；所有版本均需实机验证四周侧面、暴露时的底面与上沿衔接。两项配置及翻译沿用 MaLiLib 兼容层。
+
+### 区块中心指示器调试渲染接口（Issue #263，2026-12-02）
+
+| Minecraft | 原版入口 | Mixin 回调参数 |
+| --- | --- | --- |
+| 1.14.4–1.15.2 | `render` | 仅 `CallbackInfo`（不捕获目标参数） |
+| 1.16.5–1.21.8 | `render` | PoseStack、MultiBufferSource、三个 double、CallbackInfo |
+| 1.21.9–1.21.10 | `render` | 在三个 double 后加入 DebugValueAccess、Frustum，再接 CallbackInfo |
+| 1.21.11–26.3 | `emitGizmos` | 三个 double、DebugValueAccess、Frustum、float、CallbackInfo（以各节点实际映射为准） |
+
+1.21.9–1.21.10 保留既有 buffer 绘制路径，不改配置、几何或颜色；1.21.11+ Gizmos 路径保持不变。构建时 `verifyChunkCenterMixinDescriptor` 比较编译后 Mixin 的目标类、注入选择器及回调 descriptor 与编译 classpath 的原版方法，覆盖全部 activeVersions；并非 runtime 注入成功证明。最终需在 1.21.8、1.21.9、1.21.10、1.21.11 和代表性 26.x 实测 F3+G、指示器开关、负坐标、移动、切换维度、退出重进。CI 和 runtime 尚待执行。
+
+**1.21.9/1.21.10 产物分离：** 目前两者均有独立 active node。1.21.10 原声明覆盖 1.21.9，但最低 Fabric API 为 0.138.4+1.21.10，而 1.21.9 的对应最高版本为 0.134.1+1.21.9（[Fabric Maven](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/)）。因此 1.21.10 artifact 仅声明 1.21.10，1.21.9 使用自己的 JAR；保留各自编译依赖，不降低最低依赖要求，不改变跨仓 ownership 合同。其余历史范围仍需逐个确认游戏、Fabric API、MaLiLib 实际交集，不能将范围 metadata 或构建成功视为实机支持。
+
 ## 1. 先确认版本属于哪一代
 
 DDS 客户端网络目前分三代：
@@ -558,7 +579,7 @@ Undo/Redo 只在 DDS 实际支持的版本测试；当前服务端实现以 `MC 
 因此只要 `minecraft_dependency` 声明范围，正式发布前必须补实际范围边界测试：
 
 ```text
-1.21.10 artifact → 至少实际测 1.21.9 + 1.21.10
+1.21.10 artifact → 独立 1.21.10；1.21.9 使用独立 artifact（Issue #263）
 1.21.8 artifact  → 至少实际测 1.21.6 + 1.21.8
 1.21.3 artifact  → 至少实际测 1.21.2 + 1.21.3
 1.21.1 artifact  → 至少实际测 1.21 + 1.21.1
@@ -567,7 +588,7 @@ Undo/Redo 只在 DDS 实际支持的版本测试；当前服务端实现以 `MC 
 
 可以使用真实 Fabric 测试实例安装 CI JAR；不要把“同 target 编译成功”当成范围内所有版本已验证。
 
-同理，必须确认该 target 使用的 MaLiLib artifact 自己也允许声明的 Minecraft 范围，不能只看 Maven 坐标能解析。
+同理，必须确认该 target 使用的 Fabric API 和 MaLiLib 的版本范围均与声明的 Minecraft 范围相容，不能只看 Maven 坐标能解析。
 
 ## 10. Ownership / handoff 门禁
 
@@ -855,7 +876,7 @@ Using `Pair<Identifier,Identifier>` inside the commented legacy branch compiles 
 
 `minecraft_version` 只表示该 JAR 的编译目标，不能直接作为 Fabric Loader 的运行时依赖范围。对于一个 JAR 覆盖多个相邻 Minecraft 版本的节点，`fabric.mod.json` 必须展开 `minecraft_dependency`。
 
-例如 1.21.10 构建节点：
+例如历史 F2 的 1.21.10 构建节点（本例保留为历史记录；Issue #263 已将 1.21.9 / 1.21.10 产物分离）：
 
 ```text
 minecraft_version=1.21.10
@@ -868,14 +889,14 @@ minecraft_dependency=>=1.21.9 <=1.21.10
 "minecraft": ">=1.21.9 <=1.21.10"
 ```
 
-而不能声明为精确的 `1.21.10`。否则代码虽然按 1.21.10 编译且计划覆盖 1.21.9，Fabric Loader 仍会在 1.21.9 启动前直接拒绝加载。
+在当时的共享 JAR 方案中不能声明为精确的 `1.21.10`；当前两节点已经独立构建且依赖最低版本不同，因此分别使用精确的 Minecraft 版本声明。
 
 同一规则适用于 1.21.8（1.21.6–1.21.8）、1.21.3（1.21.2–1.21.3）、1.21.1（1.21–1.21.1）和 1.20.6（1.20.5–1.20.6）节点。构建合同会校验处理后的 `fabric.mod.json` 与各节点的 `minecraft_dependency` 完全一致。
 
 
 ## 20. F2 DDS_PAYLOAD_CODEC handoff 最终状态
 
-2026-09-21 完成 paired runtime 矩阵：
+2026-09-21 的历史 paired runtime 矩阵（不代表当前 artifact 或 ownership 验收状态）：
 
 ```text
 1.21.9  PASS  真实 1.21.9 客户端 + 1.21.10 artifact
@@ -884,7 +905,7 @@ minecraft_dependency=>=1.21.9 <=1.21.10
 1.20.6  PASS
 ```
 
-因此当前 DDS Tweak 的 DDS_PAYLOAD_CODEC 构建节点全部进入 handoff：
+当时 DDS Tweak 的 DDS_PAYLOAD_CODEC 构建节点进入 handoff：
 
 ```text
 1.21.11
@@ -897,7 +918,7 @@ minecraft_dependency=>=1.21.9 <=1.21.10
 1.20.6
 ```
 
-`legacyCoexistenceVersions` 当前为空。这里的版本集合表示 DDS Tweak 的构建节点，不额外列出 1.21.9，因为 1.21.9 由 1.21.10 artifact 的运行时范围覆盖。
+该历史阶段的 `legacyCoexistenceVersions` 为空，1.21.9 当时由 1.21.10 artifact 覆盖；当前独立节点和 pairedHandoffVerified 以 `settings.json` 与 `config/dds-client-ownership-contract.json` 为准。
 
 本阶段不包含 DDS_PAYLOAD_READER_MAP 世代；1.20.4 / 1.20.2 的 ownership 迁移必须作为后续独立阶段处理。
 
@@ -955,7 +976,7 @@ Shift 只作为 ClickThrough 的“不要穿透”修饰：返回原始墙牌目
 - **协议兼容**：CDA 缺席时普通菜单照常可用，QCA=N/A；有 CDA 时专有 RPC 继续进行能力、UUID、FAKE、严格 Session/容器验证，不能从显示名推导。
 - **验证口径**：`verifyDDSTweak` / `buildAndGather` 证明 21 版本预处理、编译和产物；不能以 1.21.11 的 JUnit 覆盖或单一版本用户实测代替另外三个现代版本的运行记录。合并、P4 联调及 Final Cutover 是独立门禁。
 
-当前行为的唯一实施合同与风险清单参见 [PLAYER_INVENTORY_DT114.md](PLAYER_INVENTORY_DT114.md)，不要把 #114 历史评论中的早期探索方案当成现行权限规则。
+玩家背包操作仍以当前服务端能力、权限及会话校验结果为准。
 
 ## Optional Mod Menu config-screen API
 
@@ -986,7 +1007,7 @@ test or compiling a target is not proof of its in-game navigation behavior.
 
 ## 2026-11-03 release-audit fixes
 
-Creative QCA transactions now require the original connection/player/Screen/Menu identity before applying replies or continuing queues; the active Creative screen menu is checked directly (it need not equal player.containerMenu). Camera normalizes ROOT before taking a world-folder key on 1.16+; pre-1.16 level IDs remain. Protected offhand Auto Eat filters unavailable inventory staging before choosing a source, keeping hotbar fallback available on older nodes. Quick Mute stores internal restore metadata without adding editable config entries. All existing targets remain; staging/ownership/protocol boundaries are unchanged. See [candidate checks](RELEASE_AUDIT_2026-11-03.md) and [release procedure](RELEASE_WORKFLOW.md).
+Creative QCA transactions now require the original connection/player/Screen/Menu identity before applying replies or continuing queues; the active Creative screen menu is checked directly (it need not equal player.containerMenu). Camera normalizes ROOT before taking a world-folder key on 1.16+; pre-1.16 level IDs remain. Protected offhand Auto Eat filters unavailable inventory staging before choosing a source, keeping hotbar fallback available on older nodes. Quick Mute stores internal restore metadata without adding editable config entries. All existing targets remain; staging/ownership/protocol boundaries are unchanged.
 
 ## 2026-11-06 · PR #195 GPU SDF integration onto latest PR #187
 
@@ -1106,3 +1127,20 @@ separately (CI compilation is not an OpenGL pixel test).
 - **Old Fabric Carpet extensions:** `customSettingsManager` is the legacy extension method; `extensionSettingsManager` is the newer method. Inspect both on the public CarpetExtension API, not on non-public implementation classes. This only supplies optional local metadata for already verified server rules.
 - **Unknown file states:** Distinguish `Files.notExists` from `Files.exists` returning false for an indeterminate-access file. Never treat permission errors as proof of an empty saved-default file.
 - **Release gate:** A successful 21-target CI is necessary, not sufficient. Runtime-check 1.21.11 zh_cn with/without CDA, source metadata and defaults, 1.20.1 + 1.21.11 rounded borders/hover behavior, 26.x SDF pipeline and resource pack override, and use profiler measurements for scrolling/frame-time regressions. Keep PR Draft until tested.
+
+### MiniHUD inventory preview independent of H (1.21.1+)
+
+DT `miniHudIndependentInventoryPreview` (Visual, default on) renders MiniHUD's own inventory preview when MiniHUD's `mainRenderingToggle` is off. It still obeys MiniHUD's `inventoryPreviewEnabled` and its own preview hotkey; it never turns the main HUD back on or replaces the inventory renderer. DT sends no independent network packets; MiniHUD can still request inventory data from its existing providers when a preview is active.
+
+The optional MiniHUD Mixin targets GUI callbacks only: `onRenderGameOverlayPost` for 1.21.1, `onRenderGameOverlayPostAdvanced` for 1.21.3–1.21.11 and `onExtractGuiOverlayPost` for 26.1.2–26.3. MiniHUD moved the preview hotkey to `Hotkeys.INVENTORY_PREVIEW` in 26.3; older branches use `Configs.Generic.INVENTORY_PREVIEW`. The bridge reads MiniHUD's configuration and renderer by reflection so MiniHUD remains optional. Missing/incompatible APIs disable the bridge with one warning.
+
+The version capability contract physically removes the bridge and its Mixin from 1.20.6 and below. `MiniHudInventoryPreviewMixin` is an unrelated existing player preview layout adapter and remains unchanged. Runtime verification must cover the H toggle, own preview toggle and key, pinned preview screen, F1/GUI, single-player and remote server, and MiniHUD absence; a successful build does not establish ABI/runtime compatibility.
+
+
+### MiniHUD beacon area & Tweakeroo Free Camera (DT #242, multi-version)
+
+The Visual option `miniHudCdaBeaconRange` is available from 1.17.1: historical MiniHUD already provides both placed-beacon range and handheld preview. The handheld draw entry differs by generation: 1.17.1 calls `OverlayRendererBeaconRange.renderBeaconBoxForPlayer`, 1.18.2–1.20.6 calls `OverlayRenderer.renderBeaconBoxForPlayer`, and 1.21.1+ uses the dedicated `OverlayRendererHandheldBeaconRange`. The Visual option `miniHudFreeCameraBeaconFix` is independently available from 1.18.2, using the legacy renderer's `renderBeaconBoxForPlayer` entity argument through 1.20.6 and the dedicated renderer's update argument from 1.21.1. Both options default on where offered. Both are client-only, MiniHUD remains an optional dependency, and no new network payload is added. DT reads the current connection's namespaced Carpet rule `carpet-dds-addition:beaconChunkRange`; missing/unknown/false leaves MiniHUD's vanilla display untouched. The free-camera option uses Tweakeroo's actual feature toggle rather than a generic camera inequality; MiniHUD's native render-container model-view translation handles camera-only movement without forced per-frame buffer rebuilds.
+
+The MiniHUD beacon integration patches its existing handheld and placed-beacon renderers. Source compatibility has been inspected on MiniHUD 1.21.11 and 26.3, but runtime Mixin verification, especially compiler-generated placed-beacon lambda names, must be completed before claiming supported MiniHUD binary compatibility.
+
+The complete DT active target set remains 21 versions for build/regression. On user decision, 1.14.4–1.16.5 are **explicitly out of scope** for MiniHUD beacon display compatibility: historical MiniHUD has no corresponding renderer, and no fallback renderer or feature toggles are to be developed for those versions. CDA's server rule availability is separate from MiniHUD's visual capability.

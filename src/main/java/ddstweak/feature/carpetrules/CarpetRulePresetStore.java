@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import ddstweak.config.DdsTweakConfigPaths;
+import ddstweak.config.DdsTweakJsonFiles;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -23,7 +24,7 @@ import java.util.Map;
  * facts and may only be applied after matching the connected server's catalog.
  */
 public final class CarpetRulePresetStore {
-    private static final int MAX_PRESETS=128, MAX_RULES=4096, MAX_BYTES=4*1024*1024;
+    private static final int MAX_PRESETS=128, MAX_RULES=4096, MAX_BYTES=8*1024*1024;
     private final Map<String, Preset> saved=new LinkedHashMap<>();
 
     public Collection<Preset> presets(){
@@ -183,7 +184,7 @@ public final class CarpetRulePresetStore {
             presets.add(entry);
         }
         root.add("presets",presets);
-        return root.toString();
+        return DdsTweakJsonFiles.prettyPrint(root);
     }
 
     public static CarpetRulePresetStore parse(String json){

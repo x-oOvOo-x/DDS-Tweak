@@ -5,6 +5,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+//#if MC < 11700
+//$$ import net.minecraft.world.entity.Mob;
+//#endif
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -313,12 +318,42 @@ public final class MinecraftCompat {
         //#endif
     }
 
+    public static boolean altDown(Minecraft minecraft){
+        if(minecraft==null)return false;
+        //#if MC >= 12109
+        return minecraft.hasAltDown();
+        //#else
+        //$$ return Screen.hasAltDown();
+        //#endif
+    }
+
+    public static boolean controlDown(Minecraft minecraft){
+        if(minecraft==null)return false;
+        //#if MC >= 12109
+        return minecraft.hasControlDown();
+        //#else
+        //$$ return Screen.hasControlDown();
+        //#endif
+    }
+
     public static boolean shiftDown(Minecraft minecraft){
         if(minecraft==null)return false;
         //#if MC >= 12109
         return minecraft.hasShiftDown();
         //#else
         //$$ return Screen.hasShiftDown();
+        //#endif
+    }
+
+    /** Resolve the vanilla equipment destination for an item across supported versions. */
+    public static EquipmentSlot equipmentSlotForItem(ItemStack stack,Player player){
+        if(stack==null||stack.isEmpty()||player==null)return EquipmentSlot.MAINHAND;
+        //#if MC >= 12100
+        return player.getEquipmentSlotForItem(stack);
+        //#elseif MC >= 11700
+        //$$ return LivingEntity.getEquipmentSlotForItem(stack);
+        //#else
+        //$$ return Mob.getEquipmentSlotForItem(stack);
         //#endif
     }
 

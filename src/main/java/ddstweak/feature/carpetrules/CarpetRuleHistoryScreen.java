@@ -35,7 +35,7 @@ import java.util.Locale;
 
 /** Connection-local history: a verified temporary change can be reversed only
  * after fresh permission and current-value checks. Persistent ACKs are not rollback data. */
-public final class CarpetRuleHistoryScreen extends Screen {
+public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
     private static final int MARGIN=14,PANEL_TOP=50,TOP=116,ROW=CarpetRuleListScroll.STRIDE,LIST_PAD=5;
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
     private final Screen parent;
@@ -54,6 +54,7 @@ public final class CarpetRuleHistoryScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
 
     @Override protected void init(){
+        initRuleCanvas();
         addCompat(button(width-MARGIN-65,12,62,tr("dds-tweak.carpet_rules.back"),this::back));
         int tabW=Math.max(44,Math.min(86,(listWidth()-32)/3));
         allFilterButton=button(listLeft()+12,62,tabW,
@@ -234,25 +235,46 @@ public final class CarpetRuleHistoryScreen extends Screen {
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float pt){
     //$$     if(minecraft.level!=null)extractBlurredBackground(g);
     //$$ }
-    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float pt){renderBase(g);super.extractRenderState(g,mx,my,pt);renderDetails(g,mx,my);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         renderBase(g);super.extractRenderState(g,ux,uy,pt);
+    //$$         renderDetails(g,ux,uy);
+    //$$     });
+    //$$ }
     //#elseif MC >= 12002
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float pt){
-        //#if MC >= 12005
-        // The MaLiLib-style backdrop is drawn by the shared Carpet screen style.
-        //#else
-        //$$ // No vanilla background; the shared MaLiLib-style mask owns this layer.
-        //#endif
+        // The Carpet screen style owns the background mask.
     }
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
         renderCarpetBlur(g,pt);
-        renderBase(g);super.render(g,mx,my,pt);renderDetails(g,mx,my);
+        int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+        renderRuleCanvas(g,()->{
+            renderBase(g);super.render(g,ux,uy,pt);
+            renderDetails(g,ux,uy);
+        });
     }
     //#elseif MC >= 12000
-    //$$ @Override public void render(GuiGraphics g,int mx,int my,float pt){renderBase(g);super.render(g,mx,my,pt);renderDetails(g,mx,my);}
+    //$$ @Override public void render(GuiGraphics g,int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         renderBase(g);super.render(g,ux,uy,pt);renderDetails(g,ux,uy);
+    //$$     });
+    //$$ }
     //#elseif MC >= 11600
-    //$$ @Override public void render(PoseStack g,int mx,int my,float pt){renderBase(g);super.render(g,mx,my,pt);renderDetails(g,mx,my);}
+    //$$ @Override public void render(PoseStack g,int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         renderBase(g);super.render(g,ux,uy,pt);renderDetails(g,ux,uy);
+    //$$     });
+    //$$ }
     //#else
-    //$$ @Override public void render(int mx,int my,float pt){renderBase(null);super.render(mx,my,pt);renderDetails(null,mx,my);}
+    //$$ @Override public void render(int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(null,()->{
+    //$$         renderBase(null);super.render(ux,uy,pt);renderDetails(null,ux,uy);
+    //$$     });
+    //$$ }
     //#endif
 
     //#if MC >= 12002 && MC < 260100
@@ -280,7 +302,6 @@ public final class CarpetRuleHistoryScreen extends Screen {
             //$$ Object g
             //#endif
     ){
-        CarpetRuleUiStyle.background(g,width,height);
         if(!narrowDetail)
             CarpetRuleUiStyle.rounded(g,listLeft(),PANEL_TOP,
                     listLeft()+listWidth(),height-14,9,CarpetRuleUiStyle.PANEL);
@@ -289,7 +310,11 @@ public final class CarpetRuleHistoryScreen extends Screen {
                     detailLeft()+detailWidth(),height-14,9,CarpetRuleUiStyle.PANEL);
         draw(g,tr("dds-tweak.carpet_rules.history.title"),MARGIN,17,0xFFFFFFFF);
         draw(g,tr("dds-tweak.carpet_rules.history.scope"),MARGIN,32,0xFFABB9BF);
-        if(searchBox!=null)searchBox.visible=searchOpen&&!narrowDetail;
+        if(searchBox!=null){
+            boolean visible=searchOpen&&!narrowDetail;
+            if(!visible&&getFocused()==searchBox)setFocused(null);
+            searchBox.visible=visible;
+        }
         CarpetRuleOperationTracker.Operation op=selected();
         restoreButton.visible=(!narrow()||narrowDetail)&&op!=null;
         restoreButton.active=restoreButton.visible&&canRestore(op);
@@ -431,12 +456,10 @@ public final class CarpetRuleHistoryScreen extends Screen {
             CarpetRuleCatalog.RemoteRule rule,int mx,int my){
         List<String> lines=CarpetRuleUiTooltip.lines(font,rule,metadata,false,width,height);
         if(lines.isEmpty())return;
-        List<Component> tooltip=new ArrayList<>();
+        List<Component> tooltip=new ArrayList<>(lines.size());
         for(String line:lines)tooltip.add(MinecraftCompat.literal(line));
-        //#if MC >= 12106
-        g.setComponentTooltipForNextFrame(font,tooltip,mx,my);
-        //#elseif MC >= 12000
-        //$$ g.renderComponentTooltip(font,tooltip,mx,my);
+        //#if MC >= 12000
+        CarpetRuleNativeTooltip.draw(g,font,tooltip,mx,my,width,height);
         //#elseif MC >= 11600
         //$$ renderComponentTooltip(g,tooltip,mx,my);
         //#else
@@ -468,6 +491,7 @@ public final class CarpetRuleHistoryScreen extends Screen {
 
     //#if MC >= 12109
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick){
+        event=virtualMouse(event);
         if(super.mouseClicked(event,doubleClick)){
             if(getFocused() instanceof Button)setFocused(null);
             return true;
@@ -476,6 +500,7 @@ public final class CarpetRuleHistoryScreen extends Screen {
     }
     //#else
     //$$ @Override public boolean mouseClicked(double x,double y,int button){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(super.mouseClicked(x,y,button)){
     //$$         if(getFocused() instanceof Button)setFocused(null);
     //$$         return true;
@@ -494,9 +519,15 @@ public final class CarpetRuleHistoryScreen extends Screen {
                 &&y>=searchIconY()&&y<searchIconY()+20){
             searchOpen=!searchOpen;
             if(!searchOpen){
-                searchBox.setValue("");
                 setFocused(null);
-            }else setFocused(searchBox);
+                searchBox.visible=false;
+                searchBox.setValue("");
+            }else{
+                // Show before requesting focus so IME integrations recognize the text field.
+                // 先显示输入框再设置焦点，让输入法兼容模组正确识别。
+                searchBox.visible=true;
+                setFocused(searchBox);
+            }
             return true;
         }
         if(x<MARGIN||x>=MARGIN+listWidth()||y<listTop()||y>=listTop()+listHeight())return false;
@@ -517,11 +548,13 @@ public final class CarpetRuleHistoryScreen extends Screen {
 
     //#if MC >= 12002
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        x=virtualMouseX(x);y=virtualMouseY(y);
         if(scroll(x,y,vertical))return true;
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
     //#else
     //$$ @Override public boolean mouseScrolled(double x,double y,double vertical){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(scroll(x,y,vertical))return true;
     //$$     return super.mouseScrolled(x,y,vertical);
     //$$ }

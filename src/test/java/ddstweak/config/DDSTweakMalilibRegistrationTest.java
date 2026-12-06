@@ -36,6 +36,16 @@ final class DDSTweakMalilibRegistrationTest {
         assertFalse(entry.contains("new DDSTweakConfigScreen"));
     }
 
+    @Test void portalModelOptionIsPreloadedBeforeModelAndConfigListenersAreRegistered() throws Exception {
+        String entry=read("src/main/java/ddstweak/DDSTweak.java");
+        int preload=entry.indexOf("PortalSideRenderingFeature.preloadNetherPortalSetting()");
+        int modernModels=entry.indexOf("NetherPortalModelLoading.register()");
+        int configRegistration=entry.indexOf("InitializationHandler.getInstance().registerInitializationHandler");
+        assertTrue(preload>=0&&preload<modernModels&&preload<configRegistration);
+        String init=read("src/main/java/ddstweak/DDSTweakInitHandler.java");
+        assertTrue(init.contains("PortalSideRenderingFeature.initialize()"));
+    }
+
     @Test void initHandlerRegistersGlobalConfigInfrastructure() throws Exception {
         String init=read("src/main/java/ddstweak/DDSTweakInitHandler.java");
         assertTrue(init.contains("ConfigManager.getInstance().registerConfigHandler"));
@@ -62,6 +72,7 @@ final class DDSTweakMalilibRegistrationTest {
 
     @Test void configScreenGroupsOptionsByUserFacingPurpose() throws Exception {
         String screen=read("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
+        String configs=read("src/main/java/ddstweak/config/Configs.java");
         int features=screen.indexOf("private static List<IConfigBase> featureConfigs()");
         int tweaks=screen.indexOf("private static List<IConfigBase> tweakConfigs()");
         int visual=screen.indexOf("private static List<IConfigBase> visualConfigs()");
@@ -75,15 +86,54 @@ final class DDSTweakMalilibRegistrationTest {
         assertFalse(featureGroup.contains("Hotkeys.OPEN_CARPET_RULE_MANAGER"));
         assertTrue(featureGroup.indexOf("Configs.Tweaks.CAMERA_PLAYER_SELECTOR")<featureGroup.indexOf("Hotkeys.CAMERA_PLAYER_SELECTOR"));
         assertTrue(featureGroup.indexOf("Hotkeys.CAMERA_PLAYER_SELECTOR")<featureGroup.indexOf("Configs.Tweaks.QUICK_MUTE"));
+        assertTrue(featureGroup.contains("Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES"));
 
         String tweakGroup=screen.substring(tweaks,visual);
         for(String token:new String[]{"NO_COMMAND_CONFIRM","HIDE_BLOCK_OUTLINE","DISABLE_AUTO_SLEEP_CHAT","CHAT_TOOLTIP_OCCLUSION","SCROLL_BOOK_PAGES","SCROLL_BOOK_CTRL_MULTIPLIER"})assertTrue(tweakGroup.contains(token),token);
 
         String visualGroup=screen.substring(visual,client);
-        for(String token:new String[]{"DISABLE_END_FLASH","GAMMA_OVERRIDE","STACK_COUNT_SCALE_ENABLED","COMPACT_STATUS_EFFECTS","CHUNK_CENTER_INDICATOR","BETTER_SNOW_COVERAGE"})assertTrue(visualGroup.contains(token),token);
+        for(String token:new String[]{"DISABLE_END_FLASH","GAMMA_OVERRIDE","STACK_COUNT_SCALE_ENABLED","COMPACT_STATUS_EFFECTS","CHUNK_CENTER_INDICATOR","BETTER_SNOW_COVERAGE","NETHER_PORTAL_SIDE_RENDERING","END_PORTAL_SIDE_RENDERING"})assertTrue(visualGroup.contains(token),token);
+        int visualOptions=configs.indexOf("public static final List<IConfigBase> OPTIONS=ImmutableList.of(",
+                configs.indexOf("public static final class Visual"));
+        int visualEnd=configs.indexOf("private Visual()",visualOptions);
+        assertTrue(visualOptions>=0&&visualEnd>visualOptions);
+        assertTrue(configs.substring(visualOptions,visualEnd)
+                .contains("NETHER_PORTAL_SIDE_RENDERING,END_PORTAL_SIDE_RENDERING"),
+                "Portal options must be persisted in Visual.OPTIONS");
 
         String clientGroup=screen.substring(client,listener);
         for(String token:new String[]{"PLAYER_HEAD_WINDOW_ICON","CLIENT_STARTUP_SOUND","AUTO_LOG_CLEANUP","AUTO_LOG_CLEANUP_MODE","AUTO_LOG_KEEP_DAYS","AUTO_LOG_KEEP_LIMIT","Hotkeys.DDS_UNDO","Hotkeys.DDS_REDO","Hotkeys.OPEN_CONFIG_SCREEN","Hotkeys.OPEN_CARPET_RULE_MANAGER"})assertTrue(clientGroup.contains(token),token);
+    }
+
+
+    @Test void miniHudPreviewSettingIsRegisteredVisibleAndLocalized() throws Exception {
+        String configs=read("src/main/java/ddstweak/config/Configs.java");
+        String screen=read("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
+        String key="MINIHUD_INDEPENDENT_INVENTORY_PREVIEW";
+        assertTrue(configs.contains(key+"=MalilibCompat.bool(\"miniHudIndependentInventoryPreview\",true,VISUAL_KEY)"));
+        assertTrue(configs.contains(key+",COMPACT_STATUS_EFFECTS"),"Include in saved Visual options");
+        int visual=screen.indexOf("private static List<IConfigBase> visualConfigs()");
+        int client=screen.indexOf("private static List<IConfigBase> clientConfigs()");
+        assertTrue(visual>=0&&client>visual);
+        String visualGroup=screen.substring(visual,client);
+        assertTrue(visualGroup.contains("c.add(Configs.Visual."+key+");"),"Visual tab must expose the option");
+        assertTrue(visualGroup.contains("//#if MC >= 12101"),"Respect the 1.21.1 feature boundary");
+        String prefix="dds-tweak.config.visual.";
+        String name="miniHudIndependentInventoryPreview";
+        String alias=name.toLowerCase(Locale.ROOT);
+        for(String locale:new String[]{"en_us","zh_cn","zh_tw"}){
+            String lang=read("src/main/resources/assets/dds-tweak/lang/"+locale+".json");
+            for(String part:new String[]{"name","prettyName","comment"}){
+                String value=translationValue(lang,prefix+part+"."+name);
+                assertNotNull(value,locale+" missing canonical "+part);
+                assertFalse(value.isBlank(),locale+" empty canonical "+part);
+            }
+            for(String part:new String[]{"prettyName","comment"}){
+                String canonical=translationValue(lang,prefix+part+"."+name);
+                String fallback=translationValue(lang,prefix+part+"."+alias);
+                assertEquals(canonical,fallback,locale+" MaLiLib lower-case fallback for "+part);
+            }
+        }
     }
 
     @Test void enhancedInventoryGuiIsDefaultOnAndKeepsTweaksStorage() throws Exception {
@@ -109,6 +159,8 @@ final class DDSTweakMalilibRegistrationTest {
     @Test void malilibTranslationContractsArePresent() throws Exception {
         String[][] options={
                 {"visual","disableEndFlash"},
+                {"visual","netherPortalSideRendering"},
+                {"visual","endPortalSideRendering"},
                 {"visual","gammaOverride"},
                 {"visual","gammaOverrideValue"},
                 {"visual","playerHeadWindowIcon"},
@@ -153,6 +205,7 @@ final class DDSTweakMalilibRegistrationTest {
                 {"tweaks","autoLogKeepLimit"},
                 {"tweaks","helpfulHitboxes"},
                 {"tweaks","cameraPlayerSelector"},
+                 {"tweaks","cameraShowPlayerNames"},
                 {"tweaks","scrollBookPages"},
                 {"tweaks","scrollBookCtrlMultiplier"},
                 {"tweaks","happyGhastRidingSpeedMultiplier"},
@@ -160,6 +213,7 @@ final class DDSTweakMalilibRegistrationTest {
                 {"hotkey","ddsRedo"},
                 {"hotkey","openConfigScreen"},
                 {"hotkey","openCarpetRuleManager"},
+                {"hotkey","clickThroughForeground"},
                 {"hotkey","cameraPlayerSelector"}
         };
         String en=read("src/main/resources/assets/dds-tweak/lang/en_us.json");
@@ -308,6 +362,8 @@ final class DDSTweakMalilibRegistrationTest {
         assertTrue(configs.contains("ENHANCED_INVENTORY_GUI=MalilibCompat.bool(\"enhancedInventoryGui\",true,TWEAKS_KEY)"));
         assertTrue(configs.contains("CONFIRM_ITEM_DROP=MalilibCompat.bool(\"confirmItemDrop\",false,TWEAKS_KEY)"));
         assertTrue(configs.contains("CAMERA_PLAYER_SELECTOR=MalilibCompat.bool(\"cameraPlayerSelector\",true,TWEAKS_KEY)"));
+        assertTrue(configs.contains("CAMERA_SHOW_PLAYER_NAMES=MalilibCompat.bool(\"cameraShowPlayerNames\",false,TWEAKS_KEY)"));
+        assertTrue(configs.contains("CAMERA_PLAYER_SELECTOR,CAMERA_SHOW_PLAYER_NAMES,"));
     }
 
     @Test void originalNamePercentUsesIntegerStorageAndLoadsLegacyScaleBeforeConfig() throws Exception {

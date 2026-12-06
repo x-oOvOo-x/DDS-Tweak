@@ -211,7 +211,7 @@ final class DropConfirmationContractTest {
     @Test void blockIdEntryRequiresFocusedSearchField() throws Exception {
         String screen=read("src/main/java/ddstweak/feature/dropconfirmation/DropConfirmationItemScreen.java");
         assertTrue(screen.contains("if(searchField==null||!searchField.isFocused())return false;"));
-        assertTrue(screen.contains("if(kind!=ItemPickerKind.BLOCK&&kind!=ItemPickerKind.SOUND_BLOCK&&kind!=ItemPickerKind.SOUND)return false;"));
+        assertTrue(screen.contains("if(kind!=ItemPickerKind.BLOCK&&kind!=ItemPickerKind.BLOCK_REGISTRY&&kind!=ItemPickerKind.SOUND)return false;"));
         assertTrue(screen.contains("//$$ if(kind!=ItemPickerKind.BLOCK)return false;"));
         assertTrue(screen.contains("private void unfocusSearch()"));
         assertTrue(screen.contains("unfocusSearch();"));
@@ -240,7 +240,10 @@ final class DropConfirmationContractTest {
         assertTrue(screen.contains("font.width(value.substring(start,next))>maxWidth"));
         assertTrue(screen.contains("value.offsetByCodePoints(end,1)"));
         assertTrue(screen.contains("setTooltipForNextFrame(font,lines,Optional.empty(),mouseX,mouseY)"));
-        assertTrue(camera.contains("renderComponentTooltip(graphics,lines,mouseX,mouseY)"));
+        assertTrue(camera.contains("content.getHeight(font)+8<=height"));
+        assertTrue(camera.contains("graphics.renderTooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null)"));
+        assertTrue(camera.contains("graphics.setTooltipForNextFrame(font,legacy,Optional.empty(),mouseX,mouseY)"));
+        assertTrue(camera.contains("renderComponentTooltip(graphics,legacy,mouseX,mouseY)"));
         assertTrue(screen.contains("renderComponentTooltip(graphics,lines,mouseX,mouseY)"));
         assertFalse(screen.contains("0xF0101010"));
     }

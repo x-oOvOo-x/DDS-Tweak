@@ -2,12 +2,9 @@ package ddstweak.feature.carpetrules;
 
 import ddstweak.gui.DdsUiPalette;
 import ddstweak.gui.GuiIconRenderer;
+import fi.dy.masa.malilib.gui.MaLiLibIcons;
 import ddstweak.gui.SdfRoundedRectRenderer;
 import ddstweak.platform.minecraft.ScreenRenderCompat;
-//#if MC < 12002
-//$$ import fi.dy.masa.malilib.gui.MaLiLibIcons;
-//$$ import fi.dy.masa.malilib.gui.widgets.WidgetIcon;
-//#endif
 import net.minecraft.client.gui.Font;
 //#if MC >= 260100
 //$$ import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -24,9 +21,6 @@ import net.minecraft.client.gui.GuiGraphics;
 /** Shared panel geometry and world overlay for the Carpet rule screens. */
 final class CarpetRuleUiStyle {
     /** Square target-action buttons; draw replacement icons on a 14x14 px canvas. */
-    //#if MC < 12002
-    //$$ private static final WidgetIcon LEGACY_SEARCH=new WidgetIcon(0,0,MaLiLibIcons.SEARCH);
-    //#endif
     static final int TARGET_ACTION_SIZE=18,TARGET_ACTION_GAP=4,TARGET_RIGHT_PADDING=14;
     static final int PANEL = DdsUiPalette.PANEL;
     static final int SELECTED = DdsUiPalette.SELECTED; // Preserve the #187 palette.
@@ -548,7 +542,10 @@ final class CarpetRuleUiStyle {
         }
     }
 
-    /** Same search button in the manager and history screens. */
+    /** Same MaLiLib SEARCH atlas icon in rule, preset and history screens.
+     * Render through the active GUI transform, not WidgetIcon's own render path:
+     * a screen-local 960x540 canvas must scale this texture and its hit area together.
+     */
     static void searchIcon(
             //#if MC >= 260100
             //$$ GuiGraphicsExtractor g,
@@ -560,19 +557,13 @@ final class CarpetRuleUiStyle {
             //$$ Object g,
             //#endif
             int x,int y,int size,boolean hovered,boolean expanded){
-        // Preserve the existing button surface; only change the glyph resource.
-        // 保留原有底框，不再用白色背景掩盖错误图标。
         if(hovered||expanded)
             rounded(g,x,y,x+size,y+size,4,expanded?0xBB28553F:0x994B535A);
-        //#if MC >= 12002
-        int iconX=x+(size-12)/2,iconY=y+(size-12)/2;
-        GuiIconRenderer.draw(g,GuiIconRenderer.VANILLA_SEARCH,iconX,iconY,12,12,0xFFFFFFFF);
-        //#else
-        //$$ // WidgetIcon binds the MaLiLib atlas and resets tint before drawing.
-        //$$ LEGACY_SEARCH.setPosition(x+(size-MaLiLibIcons.SEARCH.getWidth())/2,
-        //$$         y+(size-MaLiLibIcons.SEARCH.getHeight())/2);
-        //$$ LEGACY_SEARCH.render(false,false);
-        //#endif
+        MaLiLibIcons icon=MaLiLibIcons.SEARCH;
+        int iconX=x+(size-icon.getWidth())/2;
+        int iconY=y+(size-icon.getHeight())/2;
+        ScreenRenderCompat.blit(g,icon.getTexture(),iconX,iconY,
+                icon.getU(),icon.getV(),icon.getWidth(),icon.getHeight(),256,256);
     }
 
     /** Compose icon and label using their visible geometry, independent of font shadow. */

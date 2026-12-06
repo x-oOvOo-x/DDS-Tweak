@@ -62,6 +62,31 @@ public final class SilentAutoEat {
     private static boolean failedStagingCompleted;
     private static long failedStagingStableSince=-1;
     private static boolean completionObserved,restoreRequestSent;
+    private static final AutoEatRetry retry=new AutoEatRetry();
+    private static LocalPlayer sessionPlayer;
+    private static ClientLevel sessionLevel;
+    private static long useDeadlineTick;
+    private static int hungerBeforeUse;
+    private static ItemStack activeUseStack=ItemStack.EMPTY,expectedRestoredSource=ItemStack.EMPTY;
+    private static boolean useStopped,vanillaFinishObserved;
+    // Passive negative evidence only; vanilla need not send a positive SWAP ACK.
+    private static final StagingServerSlotEvidence<ItemStack> offhandRestoreEvidence=
+            new StagingServerSlotEvidence<>(ItemStack::matches,ItemStack::copy);
+    private static LocalPlayer restoreWatchOwner;
+    private static ClientLevel restoreWatchLevel;
+    private static int restoreWatchSource=-1,restoreWatchMenu=-1;
+    private static int restoreWatchSourceSlot=-1,restoreWatchOffhandSlot=-1;
+    private static ItemStack restoreWatchOriginal=ItemStack.EMPTY,restoreWatchFood=ItemStack.EMPTY;
+    private static long restoreWatchDeadline;
+    private static boolean restoreWatchSettled;
+    private static final int OFFHAND_SETTLE_TICKS=20;
+    private static long replacementRecoveryAt;
+    private static Object sessionConnection;
+    private static boolean rearmRequested;
+    private static ItemStack rearmOffhand=ItemStack.EMPTY,rearmSource=ItemStack.EMPTY;
+    private static long rearmStableSince=-1;
+    private static final org.apache.logging.log4j.Logger LOG=
+            org.apache.logging.log4j.LogManager.getLogger("DDS Tweak Silent Auto Eat");
     private static long clientTicks, restoreDeadlineTick, overrideDeadlineTick, swapDeadlineTick, restoreReadyTick;
     private static LocalPlayer overrideOwner, failedRestoreOwner;
     private static int failedRestoreSourceIndex=-1;
@@ -147,7 +172,7 @@ public final class SilentAutoEat {
                     sourceStillOwnsOriginal(),canRestoreOwnedOffhand());
         }
         return SilentAutoEatCompat.isSafeAutomationContext(Minecraft.getInstance(),player)
-                &&hasConfirmedSwap();
+                &&(hasConfirmedSwap()||state==State.USING&&sourceStillOwnsOriginal()&&ownedFoodResult(player.getOffhandItem()));
     }
 
     static int presentationSourceIndex(){
@@ -348,7 +373,7 @@ public final class SilentAutoEat {
      * Unrelated QCA/container slots remain fully interactive.
      */
     public static boolean shouldGuardSlotClick(Minecraft minecraft,net.minecraft.world.inventory.Slot slot){
-        if(minecraft==null||owner!=minecraft.player||owner==null||sourceIndex<0
+        if(minecraft==null||owner!=minecraft.player||owner==null||ownerLevel!=minecraft.level||sourceIndex<0
                 ||(!swapped&&!stagingSwapSent)||state==State.IDLE||owner.containerMenu==null
                 ||!owner.containerMenu.slots.contains(slot))return false;
         int index=SilentAutoEatCompat.inventoryIndex(owner,slot);
@@ -357,10 +382,47 @@ public final class SilentAutoEat {
     }
 
     /**
+     * Guard the vanilla click gateway before prediction or a packet is sent.
+     * 在原版背包点击预测和发包之前保护真实事务槽位。
+     */
+    public static boolean onInventoryClick(net.minecraft.world.entity.player.Player player,int menuId,int slotId,
+                                           int button,Object action,boolean swap,boolean bulk){
+        if(SilentAutoEatCompat.consumeOwnedClick(player,menuId,slotId,button,action))return false;
+        Minecraft minecraft=Minecraft.getInstance();
+        if(player!=minecraft.player)return false;
+        // Reentrant third-party clicks cannot borrow the one-use permit.
+        // 第三方重入点击不得借用本次单次授权。
+        if(SilentAutoEatCompat.isSendingOwnedClick())return true;
+        if(owner==null||owner!=player||ownerLevel!=minecraft.level||state==State.IDLE)return false;
+        boolean guard=false;
+        AbstractContainerMenu menu=owner.containerMenu;
+        if((swapped||stagingSwapSent)&&sourceIndex>=0&&menu!=null){
+            if(menu.containerId!=menuId)guard=true;
+            else{
+                int index=slotId>=0&&slotId<menu.slots.size()
+                        ?SilentAutoEatCompat.inventoryIndex(owner,menu.slots.get(slotId)):-1;
+                boolean exposesOwnedSlot=false;
+                if(bulk)for(net.minecraft.world.inventory.Slot slot:menu.slots){
+                    if(shouldGuardSlotClick(minecraft,slot)){exposesOwnedSlot=true;break;}
+                }
+                guard=SilentAutoEatRules.blocksInventoryClick(sourceIndex,stagingSwapSent?scratchIndex:40,
+                        index,button,swap,bulk,exposesOwnedSlot);
+            }
+        }
+        onExplicitPlayerAction(minecraft);
+        return guard;
+    }
+
+    /**
      * Called only after vanilla applies an S2C slot or content packet.
      * These observations cannot independently authorize a staged SWAP.
      */
     public static void observeServerSlot(int menuId,int menuSlot,ItemStack stack){
+        if(menuId==-2)observeOffhandInventorySlot(menuSlot,stack);
+        else if(restoreWatchValid()){
+            offhandRestoreEvidence.observe(menuId,menuSlot,stack);
+            rejectOffhandCorrection();
+        }
         if(settledStageOwner!=null){
             if(isSettledStageContextValid()){
                 settledStageEvidence.observe(menuId,menuSlot,stack);
@@ -379,6 +441,7 @@ public final class SilentAutoEat {
      * 背包直连消息使用背包索引，而非菜单槽位编号。
      */
     public static void observeServerInventorySlot(int inventoryIndex,ItemStack stack){
+        observeOffhandInventorySlot(inventoryIndex,stack);
         LocalPlayer observed=owner!=null&&stagingSwapSent&&state!=State.IDLE
                 ?owner:settledStageOwner;
         if(observed==null)return;
@@ -391,6 +454,10 @@ public final class SilentAutoEat {
     }
 
     public static void observeServerSnapshot(int menuId,java.util.List<ItemStack> stacks){
+        if(restoreWatchValid()){
+            offhandRestoreEvidence.observeSnapshot(menuId,stacks);
+            rejectOffhandCorrection();
+        }
         if(settledStageOwner!=null){
             if(isSettledStageContextValid()){
                 settledStageEvidence.observeSnapshot(menuId,stacks);
@@ -402,6 +469,80 @@ public final class SilentAutoEat {
         boolean conflict=serverSlotEvidence.hasConflict();
         serverSlotEvidence.observeSnapshot(menuId,stacks);
         diagnoseServerSlotEvidence(paired,conflict);
+    }
+
+    private static void armOffhandRestoreWatch(){
+        clearOffhandRestoreWatch();
+        int offhandSlot=SilentAutoEatCompat.personalMenuSlot(owner,40);
+        if(offhandSlot<0)return;
+        restoreWatchOwner=owner;
+        restoreWatchLevel=ownerLevel;
+        restoreWatchSource=sourceIndex;
+        restoreWatchMenu=owner.containerMenu.containerId;
+        restoreWatchSourceSlot=SilentAutoEatCompat.personalMenuSlot(owner,sourceIndex);
+        restoreWatchOffhandSlot=offhandSlot;
+        restoreWatchOriginal=originalOffhand.copy();
+        restoreWatchFood=selectedFood.copy();
+        restoreWatchDeadline=clientTicks+RESTORE_GRACE_TICKS;
+        //#if MC == 11404
+        //$$ offhandRestoreEvidence.armLegacyThreeClickRestore(
+        //$$         restoreWatchMenu,restoreWatchSourceSlot,offhandSlot,
+        //$$         expectedRestoredSource,originalOffhand,originalOffhand,
+        //$$         ItemStack.EMPTY,expectedRestoredSource);
+        //#else
+        offhandRestoreEvidence.arm(restoreWatchMenu,restoreWatchSourceSlot,offhandSlot,
+                expectedRestoredSource,originalOffhand);
+        //#endif
+    }
+
+    private static boolean restoreWatchContextValid(){
+        Minecraft minecraft=Minecraft.getInstance();
+        return restoreWatchOwner!=null&&restoreWatchOwner==minecraft.player
+                &&restoreWatchLevel==minecraft.level&&restoreWatchOwner.isAlive()
+                &&sessionConnection!=null&&minecraft.getConnection()==sessionConnection;
+    }
+
+    private static boolean restoreWatchValid(){
+        return restoreWatchContextValid()&&clientTicks<=restoreWatchDeadline;
+    }
+
+    private static void observeOffhandInventorySlot(int index,ItemStack stack){
+        if(!restoreWatchValid())return;
+        int slot=index==restoreWatchSource?restoreWatchSourceSlot
+                :index==40?restoreWatchOffhandSlot:-1;
+        if(slot<0)return;
+        offhandRestoreEvidence.observe(restoreWatchMenu,slot,stack);
+        rejectOffhandCorrection();
+    }
+
+    private static void rejectOffhandCorrection(){
+        if(!offhandRestoreEvidence.hasConflict()||!restoreWatchSettled)return;
+        failSettledOffhandRestore("late server correction after offhand restore");
+    }
+
+    private static void failSettledOffhandRestore(String reason){
+        failedRestoreOwner=restoreWatchOwner;
+        failedRestoreLevel=restoreWatchLevel;
+        failedRestoreSourceIndex=restoreWatchSource;
+        failedRestoreOffhand=restoreWatchOriginal.copy();
+        failedRestoreFood=restoreWatchFood.copy();
+        failedRestoreStableSince=-1;
+        LOG.warn("Auto Eat: {}; automatic transactions paused",reason);
+        clearOffhandRestoreWatch();
+    }
+
+    private static void clearOffhandRestoreWatch(){
+        restoreWatchOwner=null;
+        restoreWatchLevel=null;
+        restoreWatchSource=-1;
+        restoreWatchMenu=-1;
+        restoreWatchSourceSlot=-1;
+        restoreWatchOffhandSlot=-1;
+        restoreWatchOriginal=ItemStack.EMPTY;
+        restoreWatchFood=ItemStack.EMPTY;
+        restoreWatchDeadline=0;
+        restoreWatchSettled=false;
+        offhandRestoreEvidence.clear();
     }
 
     private static void diagnoseServerSlotEvidence(boolean paired,boolean conflict){
@@ -420,9 +561,27 @@ public final class SilentAutoEat {
         boolean defer=minecraft!=null&&owner!=null&&owner==minecraft.player
                 &&ownerLevel==minecraft.level
                 &&(SilentAutoEatRules.shouldDeferExplicitUse(state!=State.IDLE,swapped,sourceIndex)
-                ||state!=State.IDLE&&stagingSwapSent);
+                ||state!=State.IDLE&&(stagingSwapSent||mainhandSelectedByAuto));
         onExplicitPlayerAction(minecraft);
         return defer;
+    }
+
+    /**
+     * Suppress an F event while real temporary slots are owned. Never replay it
+     * after restoration: a later player press must use the then-current hands.
+     * 临时槽位仍被占用时吞掉 F 事件；不自动补发，恢复后由玩家再次按键。
+     */
+    public static boolean filterWorldSwapClick(Minecraft minecraft,boolean swapBinding,boolean clicked){
+        return SilentAutoEatRules.allowWorldKeyClick(swapBinding,clicked,()->onExplicitUse(minecraft));
+    }
+
+    /** Guard the actual vanilla world-drop entry, independent of held-key timing.
+     * 在原版丢弃入口防护，不依赖按键持续状态。
+     */
+    public static boolean onExplicitDrop(LocalPlayer player){
+        Minecraft minecraft=Minecraft.getInstance();
+        return player!=null&&owner==player&&ownerLevel==minecraft.level
+                &&state!=State.IDLE&&onExplicitUse(minecraft);
     }
 
     /**
@@ -447,14 +606,17 @@ public final class SilentAutoEat {
     }
 
     public static void onExplicitPlayerAction(Minecraft minecraft){
+        if(restoreWatchSettled)clearOffhandRestoreWatch();
         clearSettledStage();
         clearHotbarPopVisual();
         clearStagedMainhandVisual();
+        rearmStableSince=-1;
         if(minecraft.player==null)return;
         overrideOwner=minecraft.player;
         overrideLevel=minecraft.level;
         overrideDeadlineTick=clientTicks+USER_OVERRIDE_TICKS;
-        if(state!=State.IDLE)cancelAndRestore(minecraft);
+        if(state!=State.IDLE&&owner==minecraft.player&&ownerLevel==minecraft.level)
+            cancelAndRestore(minecraft);
     }
 
     /**
@@ -478,8 +640,7 @@ public final class SilentAutoEat {
      * 不改变主手实际进食，仅隐藏第一人称动作表现。
      */
     public static boolean isAutomatedMainhandUse(LocalPlayer player){
-        return player!=null&&owner==player&&state==State.MAIN_HAND_USING
-                &&player.isUsingItem()&&player.getUsedItemHand()==InteractionHand.MAIN_HAND;
+        return state==State.MAIN_HAND_USING&&ownsUse(player);
     }
 
     public static boolean shouldHideUseAnimation(LocalPlayer player){
@@ -487,9 +648,27 @@ public final class SilentAutoEat {
     }
 
     public static boolean ownsUse(LocalPlayer player){
-        if(owner!=player||!player.isUsingItem())return false;
+        Minecraft minecraft=Minecraft.getInstance();
+        if(player==null||owner!=player||!liveOwner(minecraft)||!player.isUsingItem()
+                ||useStopped||activeUseStack.isEmpty()||player.getUseItem()!=activeUseStack
+                ||!SilentAutoEatFoodRules.sameStackIgnoringCount(player.getUseItem(),selectedFood))return false;
         return (state==State.USING&&player.getUsedItemHand()==InteractionHand.OFF_HAND)
                 ||(state==State.MAIN_HAND_USING&&player.getUsedItemHand()==InteractionHand.MAIN_HAND);
+    }
+
+    /** Read-only vanilla use lifecycle callbacks; never consume or release here. */
+    public static boolean beforeVanillaUseFinish(LocalPlayer player){
+        return ownsUse(player);
+    }
+
+    public static void afterVanillaUseFinish(LocalPlayer player){
+        if(player!=owner||!liveOwner(Minecraft.getInstance()))return;
+        vanillaFinishObserved=true;
+        observeUseEnd();
+    }
+
+    public static void onVanillaUseStopped(LocalPlayer player){
+        if(ownsUse(player))useStopped=true;
     }
 
     /**
@@ -505,6 +684,30 @@ public final class SilentAutoEat {
 
     private static void beforeTick(Minecraft minecraft){
         clientTicks++;
+        refreshSession(minecraft);
+        if(state==State.IDLE&&!Configs.Tweaks.AUTO_EAT.getBooleanValue()){
+            if(failedRestoreOwner==minecraft.player&&failedRestoreOwner!=null)
+                rearmRequested=true;
+            rearmStableSince=-1;
+            retry.reset();
+        }
+        if(rearmRequested&&(minecraft.player==null||!minecraft.player.isAlive()
+                ||minecraft.player.isUsingItem()||hasExplicitConflict(minecraft)
+                ||hasExplicitHotbarIntent(minecraft)
+                ||!SilentAutoEatCompat.isSafeAutomationContext(minecraft,minecraft.player)))
+            rearmStableSince=-1;
+        if(restoreWatchSettled&&restoreWatchOwner!=null){
+            if(!restoreWatchContextValid())clearOffhandRestoreWatch();
+            else if(clientTicks>restoreWatchDeadline){
+                // The legacy three-click path must have received final-state
+                // updates for both slots. Intermediate layouts alone mean the
+                // server may have rejected one of the three vanilla clicks.
+                if(offhandRestoreEvidence.isLegacyThreeClickRestore()
+                        &&!offhandRestoreEvidence.pairedMatchingUpdatesSeen())
+                    failSettledOffhandRestore("legacy offhand restore did not reach server-observed final slots");
+                else clearOffhandRestoreWatch();
+            }
+        }
         if(settledStageOwner!=null&&(!isSettledStageContextValid()
                 ||clientTicks>settledStageDeadline))clearSettledStage();
         if(stagedVisualOwner!=null&&(clientTicks>stagedVisualDeadline
@@ -518,11 +721,89 @@ public final class SilentAutoEat {
             clearHotbarPopVisual();
         if(consumeManualHotbarScroll(minecraft))return;
         if(state==State.IDLE||minecraft.player!=owner)return;
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
         if(relinquishOnPlayerHotbarIntent(minecraft))return;
         if(hasExplicitConflict(minecraft))onExplicitPlayerAction(minecraft);
     }
 
+    private static void refreshSession(Minecraft minecraft){
+        Object connection=minecraft.getConnection();
+        if(minecraft.player==sessionPlayer&&minecraft.level==sessionLevel&&connection==sessionConnection)return;
+        boolean samePlayer=minecraft.player!=null&&minecraft.player==sessionPlayer
+                &&connection==sessionConnection;
+        boolean sameConnection=connection!=null&&connection==sessionConnection&&minecraft.player!=null;
+        boolean respawnBoundary=SilentAutoEatRules.isRespawnBoundary(
+                sameConnection,samePlayer,sessionPlayer!=null&&sessionPlayer.getHealth()<=0.0F);
+        replacementRecoveryAt=0;
+        if(respawnBoundary){
+            // Death ends the old food transaction. Vanilla respawn resets health,
+            // hunger and saturation; use only the new player's server-synchronized
+            // inventory, never carry an old eat/restore lock into the respawn.
+            clear();
+            clearOffhandRestoreWatch();
+            clearFailedRestore();
+            clearFailedStaging();
+        }else{
+            // A live dimension replacement can preserve inventory, so retain only
+            // a recovery lock there; never replay an old inventory click.
+            if(sameConnection&&owner==sessionPlayer)abandonInvalidTransaction();
+            else clear();
+            if(sameConnection&&!samePlayer){
+                LocalPlayer player=minecraft.player;
+                if(failedRestoreOwner==sessionPlayer&&failedRestoreOwner!=null)failedRestoreOwner=player;
+                else clearFailedRestore();
+                if(failedStagingOwner==sessionPlayer&&failedStagingOwner!=null)failedStagingOwner=player;
+                else clearFailedStaging();
+                if(failedRestoreOwner==player||failedStagingOwner==player)
+                    replacementRecoveryAt=clientTicks+RESTORE_GRACE_TICKS;
+            }
+            if(SilentAutoEatRules.shouldCarrySettledRestoreAcrossLiveReplacement(
+                    sameConnection,respawnBoundary,restoreWatchSettled&&restoreWatchOwner==sessionPlayer)){
+                // The old transaction is over. Only carry a fail-closed layout
+                // check across a live dimension change, using the new player's
+                // server-synchronized inventory as the sole recovery baseline.
+                failedRestoreOwner=minecraft.player;
+                failedRestoreLevel=minecraft.level;
+                failedRestoreSourceIndex=restoreWatchSource;
+                failedRestoreOffhand=restoreWatchOriginal.copy();
+                failedRestoreFood=restoreWatchFood.copy();
+                failedRestoreStableSince=-1;
+                replacementRecoveryAt=clientTicks+RESTORE_GRACE_TICKS;
+            }
+        }
+        if(sameConnection&&!respawnBoundary){
+            if(failedRestoreOwner==minecraft.player){
+                failedRestoreLevel=minecraft.level;
+                failedRestoreStableSince=-1;
+                rearmRequested=false;
+                rearmStableSince=-1;
+            }
+            if(failedStagingOwner==minecraft.player){
+                failedStagingLevel=minecraft.level;
+                failedStagingStableSince=-1;
+            }
+        }else{
+            clearFailedRestore();
+            clearFailedStaging();
+        }
+        if(respawnBoundary)replacementRecoveryAt=0;
+        clearOffhandRestoreWatch();
+        clearSettledStage();
+        clearRestoredMainhandVisual();
+        clearHotbarPopVisual();
+        clearStagedMainhandVisual();
+        retry.reset();
+        overrideOwner=null;
+        overrideLevel=null;
+        overrideDeadlineTick=0;
+        pendingHotbarScrolls.set(0);
+        sessionPlayer=minecraft.player;
+        sessionLevel=minecraft.level;
+        sessionConnection=connection;
+    }
+
     private static void tick(Minecraft minecraft){
+        refreshSession(minecraft);
         //#if MC == 11404
         //$$ if(clientTicks%40==0&&LEGACY_LOG.isDebugEnabled())diagnoseLegacy11404(minecraft);
         //#endif
@@ -536,11 +817,18 @@ public final class SilentAutoEat {
             return;
         }
 
-        if(minecraft.player!=owner||minecraft.level!=ownerLevel){
-            clear();
+        if(!liveOwner(minecraft)){
+            abandonInvalidTransaction();
             return;
         }
 
+        if(minecraft.player.isCreative()&&state!=State.RESTORE_OFFHAND
+                &&state!=State.STAGED_RESTORE){
+            // Creative mode preserves hunger; cancel the owned use and finish any
+            // outstanding slot restoration, but never start another auto-eat.
+            cancelAndRestore(minecraft);
+            return;
+        }
         if(relinquishOnPlayerHotbarIntent(minecraft))return;
         if(!Configs.Tweaks.AUTO_EAT.getBooleanValue()){
             cancelAndRestore(minecraft);
@@ -601,6 +889,24 @@ public final class SilentAutoEat {
     //$$     }
     //$$ }
     //#endif
+    private static void reconcileReplacementRecovery(LocalPlayer player){
+        Inventory inv=SilentAutoEatCompat.inventory(player);
+        if(failedRestoreOwner==player&&failedRestoreSourceIndex>=0){
+            boolean retained=ItemStack.matches(inv.getItem(failedRestoreSourceIndex),failedRestoreOffhand)
+                    &&!ItemStack.matches(player.getOffhandItem(),failedRestoreOffhand)
+                    &&(!failedRestoreOffhand.isEmpty()||SilentAutoEatFoodRules.sameStackIgnoringCount(
+                        player.getOffhandItem(),failedRestoreFood));
+            if(!retained)clearFailedRestore();
+        }
+        if(failedStagingOwner==player&&failedStagingSource>=9&&failedStagingScratch>=0){
+            boolean retained=ItemStack.matches(inv.getItem(failedStagingSource),failedStagingOriginalScratch)
+                    &&!ItemStack.matches(inv.getItem(failedStagingScratch),failedStagingOriginalScratch)
+                    &&(!failedStagingOriginalScratch.isEmpty()||SilentAutoEatFoodRules.sameStackIgnoringCount(
+                        inv.getItem(failedStagingScratch),failedStagingFood));
+            if(!retained)clearFailedStaging();
+        }
+    }
+
     private static boolean shouldStart(Minecraft minecraft){
         LocalPlayer player=minecraft.player;
         // Do not start another staged transaction while the previous reverse
@@ -612,6 +918,19 @@ public final class SilentAutoEat {
         }
         if(player==null||minecraft.level==null||minecraft.gameMode==null
                 ||hasExplicitConflict(minecraft)||hasExplicitHotbarIntent(minecraft))return false;
+        if(!Configs.Tweaks.AUTO_EAT.getBooleanValue()||!retry.ready(clientTicks)||!player.isAlive())return false;
+        if(restoreWatchSettled&&restoreWatchValid())return false;
+        if(replacementRecoveryAt>0){
+            if(clientTicks<replacementRecoveryAt)return false;
+            replacementRecoveryAt=0;
+            reconcileReplacementRecovery(player);
+        }
+        if(player==failedRestoreOwner&&minecraft.level==failedRestoreLevel){
+            if(rearmRequested&&hasStableManualRearm(minecraft,player)){
+                LOG.debug("Auto Eat: manual recovery baseline accepted");
+                clearFailedRestore();
+            }
+        }
         if(player==failedRestoreOwner&&minecraft.level==failedRestoreLevel){
             if(!hasConfirmedFailedRestore(minecraft,player)){
                 failedRestoreStableSince=-1;
@@ -646,6 +965,7 @@ public final class SilentAutoEat {
                 SilentAutoEatCompat.isSafeAutomationContext(minecraft,player),
                 player.isUsingItem(),
                 player.isSpectator(),
+                player.isCreative(),
                 player.canEat(false),
                 player.getFoodData().getFoodLevel(),
                 Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD.getIntegerValue()
@@ -654,7 +974,7 @@ public final class SilentAutoEat {
 
     private static void prepare(Minecraft minecraft){
         LocalPlayer player=minecraft.player;
-        if(player==null||!SilentAutoEatCompat.isSafeAutomationContext(minecraft,player)
+        if(player==null||!canBeginUse(minecraft,player)
                 ||hasExplicitHotbarIntent(minecraft)){
             clear();return;
         }
@@ -665,9 +985,9 @@ public final class SilentAutoEat {
                 Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY.getOptionListValue();
         boolean preferHotbar=preferSwapFreeHotbar(policy);
         int candidate=findFood(player,inventory,offhand,preferHotbar);
-        if(candidate==Integer.MIN_VALUE){clear();return;}
+        if(candidate==Integer.MIN_VALUE){retry.noCandidate(clientTicks);clear();return;}
         AutoEatExecutionPlanner.Path path=AutoEatExecutionPlanner.plan(
-                policy,isEligibleFood(offhand),offhand.isEmpty(),
+                policy,candidate==-1,offhand.isEmpty(),
                 isProtectedOffhand(offhand),candidate,SilentAutoEatCompat.selectedSlot(inventory),
                 preferHotbar);
         // 26.3 prefers an existing hotbar source over a real offhand SWAP.
@@ -744,13 +1064,13 @@ public final class SilentAutoEat {
         int selected=SilentAutoEatCompat.selectedSlot(inventory);
         if(selected>=0&&selected<9
                 &&SilentAutoEatCompat.menuSlot(player,selected)>=0
-                &&isEligibleFood(inventory.getItem(selected)))return selected;
-        if(isEligibleFood(offhand))return -1;
+                &&isCandidateFood(inventory.getItem(selected)))return selected;
+        if(isCandidateFood(offhand))return -1;
 
         return AutoEatExecutionPlanner.selectFoodSource(
                 (AutoEatOffhandPolicy)Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY.getOptionListValue(),
                 offhand.isEmpty(),isProtectedOffhand(offhand),selected,
-                index->SilentAutoEatCompat.menuSlot(player,index)>=0&&isEligibleFood(inventory.getItem(index)),
+                index->SilentAutoEatCompat.menuSlot(player,index)>=0&&isCandidateFood(inventory.getItem(index)),
                 preferHotbar,STAGED_SERVER_ACK_READY||experimental26StagingEnabled()
         );
     }
@@ -766,6 +1086,66 @@ public final class SilentAutoEat {
 
     private static boolean isEligibleFood(ItemStack stack){
         return SilentAutoEatFoodRules.isAllowed(stack,Configs.Tweaks.AUTO_EAT_FOOD_BLACKLIST.getStrings());
+    }
+
+    private static boolean isCandidateFood(ItemStack stack){
+        return isEligibleFood(stack)&&retry.allows(SilentAutoEatCompat.itemId(stack),clientTicks);
+    }
+
+    private static boolean canBeginUse(Minecraft minecraft,LocalPlayer player){
+        return player.isAlive()&&!hasExplicitConflict(minecraft)&&!hasExplicitHotbarIntent(minecraft)
+                &&SilentAutoEatRules.shouldTrigger(
+                Configs.Tweaks.AUTO_EAT.getBooleanValue(),
+                SilentAutoEatCompat.isSafeAutomationContext(minecraft,player),
+                player.isUsingItem(),player.isSpectator(),player.isCreative(),player.canEat(false),
+                player.getFoodData().getFoodLevel(),
+                Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD.getIntegerValue());
+    }
+
+    private static void beginUseAttempt(){
+        hungerBeforeUse=owner.getFoodData().getFoodLevel();
+        activeUseStack=ItemStack.EMPTY;
+        useStopped=false;
+        vanillaFinishObserved=false;
+    }
+
+    private static boolean captureUse(InteractionHand hand){
+        if(!owner.isUsingItem()||owner.getUsedItemHand()!=hand
+                ||!ItemStack.matches(owner.getUseItem(),selectedFood))return false;
+        activeUseStack=owner.getUseItem();
+        useDeadlineTick=clientTicks+SilentAutoEatRules.useTimeout(owner.getUseItemRemainingTicks());
+        return true;
+    }
+
+    private static ItemStack transactionFood(){
+        if(stagingSwapSent||mainhandPath()){
+            int slot=stagingSwapSent?scratchIndex:mainhandAutoSelected;
+            return SilentAutoEatCompat.inventory(owner).getItem(slot);
+        }
+        return owner.getOffhandItem();
+    }
+
+    private static void useFailed(String reason){
+        if(!selectedFood.isEmpty()){
+            String id=SilentAutoEatCompat.itemId(selectedFood);
+            retry.failed(id,clientTicks);
+            LOG.debug("Auto Eat: {} ({})",reason,id);
+        }
+    }
+
+    private static void observeUseEnd(){
+        if(completionObserved||activeUseStack==ItemStack.EMPTY||ownsUse(owner))return;
+        ItemStack actual=transactionFood();
+        boolean same=SilentAutoEatFoodRules.sameStackIgnoringCount(actual,selectedFood);
+        boolean remainder=SilentAutoEatFoodRules.isSingleUseRemainder(selectedFood,actual);
+        completionObserved=SilentAutoEatRules.confirmConsumed(vanillaFinishObserved,
+                owner.getFoodData().getFoodLevel()>hungerBeforeUse,
+                selectedFood.getCount(),actual.getCount(),same,remainder);
+    }
+
+    private static void reportUseEnd(){
+        observeUseEnd();
+        if(!completionObserved)useFailed("use ended without observed consumption");
     }
 
     /**
@@ -806,16 +1186,13 @@ public final class SilentAutoEat {
 
     private static boolean hasStagingAck(){
         return stagedSourceOwned()
-                &&SilentAutoEatFoodRules.sameStackIgnoringCount(
-                        SilentAutoEatCompat.inventory(owner).getItem(scratchIndex),selectedFood);
+                &&ItemStack.matches(SilentAutoEatCompat.inventory(owner).getItem(scratchIndex),selectedFood);
     }
 
     private static boolean stagedScratchRecoverable(){
         if(!stagedSourceOwned())return false;
         ItemStack current=SilentAutoEatCompat.inventory(owner).getItem(scratchIndex);
-        return SilentAutoEatFoodRules.sameStackIgnoringCount(current,selectedFood)
-                ||completionObserved&&(current.isEmpty()||current.getItem()==Items.BOWL
-                ||current.getItem()==Items.GLASS_BOTTLE);
+        return ownedFoodResult(current);
     }
 
     private static boolean hasConfirmedStageRestore(){
@@ -823,9 +1200,7 @@ public final class SilentAutoEat {
         Inventory inv=SilentAutoEatCompat.inventory(owner);
         ItemStack source=inv.getItem(sourceIndex);
         return ItemStack.matches(inv.getItem(scratchIndex),originalScratch)
-                &&(SilentAutoEatFoodRules.sameStackIgnoringCount(source,selectedFood)
-                ||completionObserved&&(source.isEmpty()||source.getItem()==Items.BOWL
-                ||source.getItem()==Items.GLASS_BOTTLE));
+                &&(stagingRestoreSent?ItemStack.matches(source,expectedRestoredSource):ownedFoodResult(source));
     }
 
     private static void waitForStagingAck(Minecraft minecraft){
@@ -851,14 +1226,14 @@ public final class SilentAutoEat {
      */
     private static void requestStageRestore(Minecraft minecraft,boolean interrupted){
         if(!stagingSwapSent){clear();return;}
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
+        if(state==State.MAIN_HAND_USING)observeUseEnd();
         // Wait for vanilla to finalize a consumed stack/remainder before
         // returning the food slot. Repeated cancels must not push this back.
         if(state!=State.STAGED_RESTORE)
             restoreReadyTick=Math.max(restoreReadyTick,clientTicks+1);
         if(owner!=null&&owner==minecraft.player){
-            if(interrupted&&mainhandSelectionOwned()&&owner.isUsingItem()
-                    &&owner.getUsedItemHand()==InteractionHand.MAIN_HAND
-                    &&minecraft.gameMode!=null){
+            if(interrupted&&ownsUse(owner)){
                 minecraft.gameMode.releaseUsingItem(owner);
                 restoreReadyTick=clientTicks+1;
             }
@@ -871,9 +1246,8 @@ public final class SilentAutoEat {
     }
 
     private static void restoreStagedHotbar(Minecraft minecraft){
-        if(owner==null||owner!=minecraft.player||minecraft.gameMode==null){
-            clear();return;
-        }
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
+        if(!stagingRestoreSent)observeUseEnd();
         // A server correction invalidates the assumed layout: never issue a
         // speculative reverse SWAP against slots the server disagrees with.
         if(serverSlotEvidence.hasConflict()){
@@ -911,6 +1285,7 @@ public final class SilentAutoEat {
         // Capture the restored source before the locally predicted click:
         // afterward the scratch slot can already appear to hold originalScratch.
         ItemStack expectedSource=SilentAutoEatCompat.inventory(owner).getItem(scratchIndex).copy();
+        expectedRestoredSource=expectedSource.copy();
         if(!SilentAutoEatCompat.swapWithHotbar(minecraft,owner,
                 owner.containerMenu,menuSlot,scratchIndex)){
             expireStagedTransaction();return;
@@ -1043,25 +1418,37 @@ public final class SilentAutoEat {
 
     private static void startMainhandUse(Minecraft minecraft){
         if(!canContinueTransaction(minecraft)||!mainhandSelectionOwned()
+                ||!canBeginUse(minecraft,owner)||!isEligibleFood(owner.getMainHandItem())
                 ||!ItemStack.matches(owner.getMainHandItem(),selectedFood)){
             finishMainhand(minecraft,false);return;
         }
         // Vanilla synchronizes the carried slot through its normal use path.
+        beginUseAttempt();
         SilentAutoEatCompat.useMainhand(minecraft,owner);
-        if(owner.isUsingItem()&&owner.getUsedItemHand()==InteractionHand.MAIN_HAND)
+        if(captureUse(InteractionHand.MAIN_HAND))
             state=State.MAIN_HAND_USING;
-        else finishMainhand(minecraft,false);
+        else{
+            useFailed("mainhand use did not start");
+            finishMainhand(minecraft,false);
+        }
     }
 
     private static void watchMainhandUse(Minecraft minecraft){
-        boolean completed=!owner.isUsingItem()
-                ||owner.getUsedItemHand()!=InteractionHand.MAIN_HAND;
-        if(stagingSwapSent&&completed)completionObserved=true;
+        boolean completed=!ownsUse(owner);
+        if(completed)observeUseEnd();
         if(!canContinueTransaction(minecraft)||!mainhandSelectionOwned()
                 ||stagingSwapSent&&(!stagedSourceOwned()||!stagedScratchRecoverable())){
             finishMainhand(minecraft,true);return;
         }
-        if(completed)finishMainhand(minecraft,false);
+        if(completed){
+            reportUseEnd();
+            finishMainhand(minecraft,false);
+        }else if(clientTicks>=useDeadlineTick){
+            useFailed("mainhand use timed out");
+            finishMainhand(minecraft,true);
+        }else if(!SilentAutoEatFoodRules.sameStackIgnoringCount(owner.getMainHandItem(),selectedFood)){
+            finishMainhand(minecraft,true);
+        }
     }
 
     /**
@@ -1069,14 +1456,14 @@ public final class SilentAutoEat {
      * 保留玩家新选择的槽位，不移动实际物品。
      */
     private static void finishMainhand(Minecraft minecraft,boolean interrupted){
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
         if(stagingSwapSent){
             requestStageRestore(minecraft,interrupted);
             return;
         }
         if(owner!=null&&owner==minecraft.player){
-            if(interrupted&&state==State.MAIN_HAND_USING&&owner.isUsingItem()
-                    &&owner.getUsedItemHand()==InteractionHand.MAIN_HAND
-                    &&minecraft.gameMode!=null)
+            if(state==State.MAIN_HAND_USING)observeUseEnd();
+            if(interrupted&&ownsUse(owner))
                 minecraft.gameMode.releaseUsingItem(owner);
             if(mainhandSelectedByAuto&&mainhandSelectionOwned())
                 SilentAutoEatCompat.selectHotbar(SilentAutoEatCompat.inventory(owner),
@@ -1092,7 +1479,8 @@ public final class SilentAutoEat {
 
     private static void swapToOffhand(Minecraft minecraft){
         if(sourceIndex<0){clear();return;}
-        if(!canContinueTransaction(minecraft)){clear();return;}
+        if(!canContinueTransaction(minecraft)||!canBeginUse(minecraft,owner)
+                ||!ItemStack.matches(owner.getOffhandItem(),originalOffhand)){clear();return;}
 
         Inventory inventory=SilentAutoEatCompat.inventory(owner);
         if(sourceSelectionConflicts(inventory)||!ItemStack.matches(inventory.getItem(sourceIndex),selectedFood)){clear();return;}
@@ -1144,29 +1532,42 @@ public final class SilentAutoEat {
     //#endif
     private static boolean hasConfirmedSwap(){
         return sourceIndex>=0&&SilentAutoEatRules.hasConfirmedSwap(
-                sourceStillOwnsOriginal(),
-                SilentAutoEatFoodRules.sameStackIgnoringCount(owner.getOffhandItem(),selectedFood));
+                sourceStillOwnsOriginal(),ItemStack.matches(owner.getOffhandItem(),selectedFood));
     }
 
     private static void startUse(Minecraft minecraft){
         if(!canContinueTransaction(minecraft)){cancelAndRestore(minecraft);return;}
         Inventory inventory=SilentAutoEatCompat.inventory(owner);
         if(sourceSelectionConflicts(inventory)||sourceIndex>=0&&!hasConfirmedSwap()){cancelAndRestore(minecraft);return;}
-        if(!isEligibleFood(owner.getOffhandItem())){queueRestore();return;}
+        if(!canBeginUse(minecraft,owner)||!isEligibleFood(owner.getOffhandItem())
+                ||!ItemStack.matches(owner.getOffhandItem(),selectedFood)){
+            queueRestore();return;
+        }
 
+        beginUseAttempt();
         SilentAutoEatCompat.useOffhand(minecraft,owner);
-        if(owner.isUsingItem()&&owner.getUsedItemHand()==InteractionHand.OFF_HAND)state=State.USING;
-        else queueRestore();
+        if(captureUse(InteractionHand.OFF_HAND))state=State.USING;
+        else{
+            useFailed("offhand use did not start");
+            queueRestore();
+        }
     }
 
     private static void watchUse(Minecraft minecraft){
+        boolean ended=!ownsUse(owner);
+        if(ended)observeUseEnd();
         if(!canContinueTransaction(minecraft)){cancelAndRestore(minecraft);return;}
         Inventory inventory=SilentAutoEatCompat.inventory(owner);
         if(sourceSelectionConflicts(inventory)||sourceIndex>=0&&!sourceStillOwnsOriginal()){cancelAndRestore(minecraft);return;}
 
-        if(!owner.isUsingItem()||owner.getUsedItemHand()!=InteractionHand.OFF_HAND){
-            completionObserved=true;
+        if(ended){
+            reportUseEnd();
             queueRestore();
+        }else if(clientTicks>=useDeadlineTick){
+            useFailed("offhand use timed out");
+            cancelAndRestore(minecraft);
+        }else if(!SilentAutoEatFoodRules.sameStackIgnoringCount(owner.getOffhandItem(),selectedFood)){
+            cancelAndRestore(minecraft);
         }
     }
 
@@ -1176,6 +1577,7 @@ public final class SilentAutoEat {
     }
 
     private static void cancelAndRestore(Minecraft minecraft){
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
         if(stagingSwapSent||state==State.STAGED_SWAP){
             requestStageRestore(minecraft,true);
             return;
@@ -1184,8 +1586,8 @@ public final class SilentAutoEat {
             finishMainhand(minecraft,true);
             return;
         }
-        boolean releasingUse=owner==minecraft.player&&owner!=null&&owner.isUsingItem()
-                &&owner.getUsedItemHand()==InteractionHand.OFF_HAND&&minecraft.gameMode!=null;
+        if(state==State.USING)observeUseEnd();
+        boolean releasingUse=state==State.USING&&ownsUse(owner);
         if(releasingUse){
             minecraft.gameMode.releaseUsingItem(owner);
             // Do not race a reverse SWAP against the vanilla release/use packet.
@@ -1197,15 +1599,31 @@ public final class SilentAutoEat {
 
     private static void restoreAndClear(Minecraft minecraft){
         if(sourceIndex<0||!swapped){clear();return;}
-        if(owner==null||owner!=minecraft.player||minecraft.gameMode==null){clear();return;}
+        if(!liveOwner(minecraft)){abandonInvalidTransaction();return;}
+        if(!restoreRequestSent)observeUseEnd();
         if(restoreRequestSent){
+            if(offhandRestoreEvidence.hasConflict()){
+                restoreDeadlineTick=clientTicks;
+                expireUnrestorableTransaction();
+                return;
+            }
             if(hasConfirmedRestore()){
                 rememberRestoredMainhandVisual();
                 rememberHotbarPopVisual();
+                if(restoreWatchOwner==owner){
+                    restoreWatchSettled=true;
+                    restoreWatchDeadline=clientTicks+(offhandRestoreEvidence.isLegacyThreeClickRestore()
+                            ?RESTORE_GRACE_TICKS:OFFHAND_SETTLE_TICKS);
+                }
                 clear();
             }
             else expireUnrestorableTransaction();
             return;
+        }
+        // A rejected first click may already have returned both original stacks.
+        if(hasConfirmedRestore()){
+            useFailed("offhand swap reverted before restore");
+            clear();return;
         }
         if(!sourceStillOwnsOriginal()||!canRestoreOwnedOffhand()){
             expireUnrestorableTransaction();
@@ -1230,6 +1648,8 @@ public final class SilentAutoEat {
             return;
         }
 
+        expectedRestoredSource=owner.getOffhandItem().copy();
+        armOffhandRestoreWatch();
         restoreRequestSent=true;
         SilentAutoEatCompat.swapWithOffhand(minecraft,owner,menu,menuSlot);
     }
@@ -1291,18 +1711,12 @@ public final class SilentAutoEat {
     private static boolean hasConfirmedRestore(){
         if(!ItemStack.matches(owner.getOffhandItem(),originalOffhand))return false;
         ItemStack source=SilentAutoEatCompat.inventory(owner).getItem(sourceIndex);
-        return SilentAutoEatFoodRules.sameStackIgnoringCount(source,selectedFood)
-                ||completionObserved&&(source.isEmpty()||source.getItem()==Items.BOWL
-                ||source.getItem()==Items.GLASS_BOTTLE);
+        return restoreRequestSent?ItemStack.matches(source,expectedRestoredSource)
+                :ownedFoodResult(source);
     }
 
     private static boolean canRestoreOwnedOffhand(){
-        boolean foodStillOwned=offhandStillOwnedByAutoEat();
-        ItemStack remainder=owner.getOffhandItem();
-        // Only a completed vanilla consume may replace our food with an empty slot or known remainder.
-        boolean vanillaRemainder=remainder.isEmpty()||remainder.getItem()==Items.BOWL
-                ||remainder.getItem()==Items.GLASS_BOTTLE;
-        return SilentAutoEatRules.canRestoreOffhand(foodStillOwned,completionObserved,vanillaRemainder);
+        return ownedFoodResult(owner.getOffhandItem());
     }
 
     private static void expireUnrestorableTransaction(){
@@ -1330,6 +1744,27 @@ public final class SilentAutoEat {
         return failedRestoreSourceIndex>=0&&failedRestoreSourceIndex<36
                 &&!player.isUsingItem()
                 &&ItemStack.matches(player.getOffhandItem(),failedRestoreOffhand);
+    }
+
+    /**
+     * Explicit off/on acknowledges the current inventory as a new baseline only after stability.
+     * 手动关闭再开启后，仅在当前槽位稳定时允许建立新基准；不发送恢复交换包。
+     */
+    private static boolean hasStableManualRearm(Minecraft minecraft,LocalPlayer player){
+        if(!SilentAutoEatCompat.isSafeAutomationContext(minecraft,player)||player.isUsingItem()
+                ||failedRestoreSourceIndex<0||failedRestoreSourceIndex>=36){
+            rearmStableSince=-1;
+            return false;
+        }
+        ItemStack offhand=player.getOffhandItem();
+        ItemStack source=SilentAutoEatCompat.inventory(player).getItem(failedRestoreSourceIndex);
+        if(rearmStableSince<0||!ItemStack.matches(offhand,rearmOffhand)||!ItemStack.matches(source,rearmSource)){
+            rearmOffhand=offhand.copy();
+            rearmSource=source.copy();
+            rearmStableSince=clientTicks;
+            return false;
+        }
+        return SilentAutoEatRules.stableFor(rearmStableSince,clientTicks,RESTORE_GRACE_TICKS);
     }
 
     //#if MC == 260300
@@ -1370,10 +1805,39 @@ public final class SilentAutoEat {
         failedRestoreOffhand=ItemStack.EMPTY;
         failedRestoreFood=ItemStack.EMPTY;
         failedRestoreStableSince=-1;
+        rearmRequested=false;
+        rearmStableSince=-1;
+        rearmOffhand=ItemStack.EMPTY;
+        rearmSource=ItemStack.EMPTY;
+    }
+
+    private static boolean liveOwner(Minecraft minecraft){
+        return owner!=null&&owner==minecraft.player&&ownerLevel==minecraft.level
+                &&owner.isAlive()&&minecraft.gameMode!=null&&sessionConnection!=null
+                &&minecraft.getConnection()==sessionConnection;
+    }
+
+    /** Forget an invalid action context without sending another use or click. */
+    private static void abandonInvalidTransaction(){
+        Minecraft minecraft=Minecraft.getInstance();
+        if(owner!=null&&owner==minecraft.player&&sessionConnection!=null
+                &&minecraft.getConnection()==sessionConnection&&mainhandSelectedByAuto
+                &&mainhandSelectionOwned()&&!hasExplicitHotbarIntent(minecraft)&&pendingHotbarScrolls.get()==0)
+            SilentAutoEatCompat.selectHotbar(SilentAutoEatCompat.inventory(owner),mainhandOriginalSelected);
+        if(owner!=null&&sourceIndex>=0){
+            if(stagingSwapSent&&!hasConfirmedStageRestore()){
+                stagingRestoreDeadline=clientTicks;
+                expireStagedTransaction();
+            }else if(swapped&&!hasConfirmedRestore()){
+                restoreDeadlineTick=clientTicks;
+                expireUnrestorableTransaction();
+            }
+        }
+        clear();
     }
 
     private static boolean canContinueTransaction(Minecraft minecraft){
-        if(owner==null||minecraft.player!=owner||minecraft.gameMode==null||transactionMenu==null)return false;
+        if(!liveOwner(minecraft)||transactionMenu==null)return false;
         if(owner.containerMenu!=transactionMenu||transactionMenu.containerId!=transactionContainerId)return false;
         if(stagingSwapSent&&serverSlotEvidence.hasConflict())return false;
         if(!SilentAutoEatCompat.isSafeAutomationContext(minecraft,owner))return false;
@@ -1386,9 +1850,12 @@ public final class SilentAutoEat {
         );
     }
 
-    private static boolean offhandStillOwnedByAutoEat(){
-        ItemStack current=owner.getOffhandItem();
-        return current.isEmpty()||SilentAutoEatFoodRules.sameStackIgnoringCount(current,selectedFood);
+    private static boolean ownedFoodResult(ItemStack actual){
+        return !completionObserved?ItemStack.matches(actual,selectedFood)
+                :SilentAutoEatRules.exactConsumedResult(
+                selectedFood.getCount(),actual.getCount(),
+                SilentAutoEatFoodRules.sameStackIgnoringCount(actual,selectedFood),
+                SilentAutoEatFoodRules.isSingleUseRemainder(selectedFood,actual));
     }
 
     private static boolean sourceSelectionConflicts(Inventory inventory){
@@ -1416,10 +1883,12 @@ public final class SilentAutoEat {
     private static boolean hasExplicitConflict(Minecraft minecraft){
         return minecraft.options.keyUse.isDown()
                 ||minecraft.options.keyAttack.isDown()
+                ||minecraft.options.keyDrop.isDown()
                 ||minecraft.options.keySwapOffhand.isDown();
     }
 
     private static void clear(){
+        if(!restoreWatchSettled)clearOffhandRestoreWatch();
         state=State.IDLE;
         owner=null;
         ownerLevel=null;
@@ -1447,6 +1916,12 @@ public final class SilentAutoEat {
         restoreDeadlineTick=0;
         swapDeadlineTick=0;
         restoreReadyTick=0;
+        useDeadlineTick=0;
+        hungerBeforeUse=0;
+        activeUseStack=ItemStack.EMPTY;
+        expectedRestoredSource=ItemStack.EMPTY;
+        useStopped=false;
+        vanillaFinishObserved=false;
     }
 
     enum State {
