@@ -83,9 +83,55 @@ final class SilentAutoEatRules {
         return optionEnabled&&ownsActiveEat;
     }
 
+    static boolean blocksInventoryClick(int source,int other,int target,int button,
+                                        boolean swap,boolean bulk,boolean exposesOwnedSlot){
+        if(source<0||source>=36||other<0||other>40)return false;
+        return target==source||target==other
+                ||swap&&(button==source||button==other)
+                ||bulk&&exposesOwnedSlot;
+    }
+
+    static boolean allowWorldKeyClick(boolean swapBinding,boolean clicked,java.util.function.BooleanSupplier deferSwap){
+        return clicked&&(!swapBinding||!deferSwap.getAsBoolean());
+    }
+
+    static boolean stableFor(long since,long tick,long duration){
+        return since>=0&&tick>=since&&tick-since>=duration;
+    }
+
+    static long useTimeout(int duration){
+        return Math.max(200L,Math.max(0,duration)+40L);
+    }
+
+    static boolean exactConsumedResult(int beforeCount,int afterCount,boolean sameFood,boolean knownRemainder){
+        return beforeCount>0&&(sameFood&&afterCount==beforeCount-1
+                ||beforeCount==1&&knownRemainder);
+    }
+
+    static boolean confirmConsumed(boolean vanillaFinish,boolean hungerIncreased,
+                                   int beforeCount,int afterCount,boolean sameFood,boolean knownRemainder){
+        return (vanillaFinish||hungerIncreased)
+                &&exactConsumedResult(beforeCount,afterCount,sameFood,knownRemainder);
+    }
+
+    static boolean observedConsume(int beforeHunger,int afterHunger,int beforeCount,int afterCount,boolean sameFood){
+        return afterHunger>beforeHunger||sameFood&&afterCount<beforeCount;
+    }
+
+    static boolean isRespawnBoundary(boolean sameConnection,boolean samePlayer,
+                                     boolean previousPlayerDead){
+        return sameConnection&&!samePlayer&&previousPlayerDead;
+    }
+
+    static boolean shouldCarrySettledRestoreAcrossLiveReplacement(boolean sameConnection,
+                                                                   boolean respawnBoundary,
+                                                                   boolean watchOwnedByPrevious){
+        return sameConnection&&!respawnBoundary&&watchOwnedByPrevious;
+    }
+
     static boolean shouldTrigger(boolean enabled,boolean safeMenu,
-                                 boolean usingItem,boolean spectator,boolean canEat,
-                                 int foodLevel,int threshold){
-        return enabled&&safeMenu&&!usingItem&&!spectator&&canEat&&foodLevel<=threshold;
+                                 boolean usingItem,boolean spectator,boolean creative,
+                                 boolean canEat,int foodLevel,int threshold){
+        return enabled&&safeMenu&&!usingItem&&!spectator&&!creative&&canEat&&foodLevel<=threshold;
     }
 }

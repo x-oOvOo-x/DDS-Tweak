@@ -36,7 +36,7 @@ import java.util.Map;
 import java.util.LinkedHashMap;
 
 /** Local rule configuration plans. All server writes remain explicitly reviewed. */
-public final class CarpetRulePresetScreen extends Screen {
+public final class CarpetRulePresetScreen extends CarpetRuleScaledScreen {
     private static final int MARGIN=14,TOP=50,ROW=CarpetRulePresetLayout.ROW,
             CARD_HEIGHT=CarpetRulePresetLayout.CARD_HEIGHT,FIELD_H=18;
     private static final float DETAIL_TITLE_SCALE=1.16F,DETAIL_LABEL_SCALE=1.10F;
@@ -140,7 +140,16 @@ public final class CarpetRulePresetScreen extends Screen {
 
     @Override public boolean isPauseScreen(){return false;}
 
+    /** Clear focus when an editor is hidden by a different panel.
+     * 切换面板隐藏输入框时同步释放焦点，防止输入法状态残留。
+     */
+    private void setInputVisible(EditBox box,boolean visible){
+        if(!visible&&getFocused()==box)setFocused(null);
+        box.visible=visible;
+    }
+
     @Override protected void init(){
+        initRuleCanvas();
         int side=sidebarWidth(),middle=middleLeft(),middleW=middleWidth();
         int detail=detailLeft(),detailW=detailWidth();
         addCompat(button(width-MARGIN-65,12,62,tr("dds-tweak.carpet_rules.back"),this::back));
@@ -265,7 +274,10 @@ public final class CarpetRulePresetScreen extends Screen {
             CarpetRulePresetStore.Preset p=store.get(selected);
             if(p!=null&&!p.values().isEmpty())selectedRule=p.values().keySet().iterator().next();
         }
-        refreshTarget();setFocused(importing?importPathBox:null);
+        refreshTarget();
+        boolean focusImport=importing&&showMiddle();
+        setInputVisible(importPathBox,focusImport);
+        setFocused(focusImport?importPathBox:null);
         if(quickApplyPending!=null){
             String requested=quickApplyPending;
             quickApplyPending=null; // Resizing/reinitializing must not repeat a server action.
@@ -386,6 +398,7 @@ public final class CarpetRulePresetScreen extends Screen {
             filterPopup="";
             valueChoicesOpen=false;
             nameBox.setValue("");
+            nameBox.visible=true;
             setFocused(nameBox);
             feedback="";
             return;
@@ -443,6 +456,7 @@ public final class CarpetRulePresetScreen extends Screen {
         nameBox.setValue(p.name());
         revealSelectedPlan(true);
         positionNameWidgets();
+        nameBox.visible=true;
         setFocused(nameBox);
         feedback="";
     }
@@ -647,7 +661,9 @@ public final class CarpetRulePresetScreen extends Screen {
         feedback="";
         filterPopup="";
         invalidateBatchReview();
-        setFocused(importing?importPathBox:null);
+        boolean focusImport=importing&&showMiddle();
+        setInputVisible(importPathBox,focusImport);
+        setFocused(focusImport?importPathBox:null);
     }
 
     /** Native system chooser first; use the in-game browser only if unavailable. */
@@ -1234,32 +1250,63 @@ public final class CarpetRulePresetScreen extends Screen {
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float pt){
     //$$     if(minecraft.level!=null)extractBlurredBackground(g);
     //$$ }
-    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float pt){mouseX=mx;mouseY=my;renderBase(g);renderDetails(g);super.extractRenderState(g,mx,my,pt);renderPaintedControls(g);if(!filterPopup.isEmpty())renderFilterPopup(g);if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         mouseX=ux;mouseY=uy;renderBase(g);renderDetails(g);
+    //$$         super.extractRenderState(g,ux,uy,pt);renderPaintedControls(g);
+    //$$         if(!filterPopup.isEmpty())renderFilterPopup(g);
+    //$$         if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);
+    //$$     });
+    //$$ }
     //#elseif MC >= 12002
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float pt){
-        //#if MC >= 12005
-        // MaLiLib-style shared mask replaces vanilla background blur.
-        //#else
-        //$$ // No vanilla background; the shared MaLiLib-style mask owns this layer.
-        //#endif
+        // The Carpet screen style owns the background mask.
     }
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
         renderCarpetBlur(g,pt);
-        mouseX=mx;mouseY=my;renderBase(g);renderDetails(g);
-        super.render(g,mx,my,pt);
-        renderPaintedControls(g);
-        if(!filterPopup.isEmpty())renderFilterPopup(g);
-        if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);
+        int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+        renderRuleCanvas(g,()->{
+            mouseX=ux;mouseY=uy;renderBase(g);renderDetails(g);
+            super.render(g,ux,uy,pt);renderPaintedControls(g);
+            if(!filterPopup.isEmpty())renderFilterPopup(g);
+            if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);
+        });
     }
     //#elseif MC >= 12000
-    //$$ @Override public void render(GuiGraphics g,int mx,int my,float pt){renderBackground(g);mouseX=mx;mouseY=my;renderBase(g);renderDetails(g);super.render(g,mx,my,pt);renderPaintedControls(g);if(!filterPopup.isEmpty())renderFilterPopup(g);if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);}
+    //$$ @Override public void render(GuiGraphics g,int mx,int my,float pt){
+    //$$     renderBackground(g);
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         mouseX=ux;mouseY=uy;renderBase(g);renderDetails(g);
+    //$$         super.render(g,ux,uy,pt);renderPaintedControls(g);
+    //$$         if(!filterPopup.isEmpty())renderFilterPopup(g);
+    //$$         if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);
+    //$$     });
+    //$$ }
     //#elseif MC >= 11600
-    //$$ @Override public void render(PoseStack g,int mx,int my,float pt){renderBackground(g);mouseX=mx;mouseY=my;renderBase(g);renderDetails(g);super.render(g,mx,my,pt);renderPaintedControls(g);if(!filterPopup.isEmpty())renderFilterPopup(g);if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);}
+    //$$ @Override public void render(PoseStack g,int mx,int my,float pt){
+    //$$     renderBackground(g);
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         mouseX=ux;mouseY=uy;renderBase(g);renderDetails(g);
+    //$$         super.render(g,ux,uy,pt);renderPaintedControls(g);
+    //$$         if(!filterPopup.isEmpty())renderFilterPopup(g);
+    //$$         if(valueChoicesOpen)renderTargetChoicePopup(g);renderListTooltip(g);
+    //$$     });
+    //$$ }
     //#else
-    //$$ @Override public void render(int mx,int my,float pt){mouseX=mx;mouseY=my;renderBase(null);renderDetails(null);super.render(mx,my,pt);renderPaintedControls(null);if(!filterPopup.isEmpty())renderFilterPopup(null);if(valueChoicesOpen)renderTargetChoicePopup(null);renderListTooltip(null);}
+    //$$ @Override public void render(int mx,int my,float pt){
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(null,()->{
+    //$$         mouseX=ux;mouseY=uy;renderBase(null);renderDetails(null);
+    //$$         super.render(ux,uy,pt);renderPaintedControls(null);
+    //$$         if(!filterPopup.isEmpty())renderFilterPopup(null);
+    //$$         if(valueChoicesOpen)renderTargetChoicePopup(null);renderListTooltip(null);
+    //$$     });
+    //$$ }
     //#endif
 
-    /** The three panels share the main rule browser's background and rounded geometry. */
     //#if MC >= 12002 && MC < 260100
     /** Request one native blur pass before rendering the screen's own panels. */
     private void renderCarpetBlur(GuiGraphics g,float partialTick){
@@ -1298,7 +1345,7 @@ public final class CarpetRulePresetScreen extends Screen {
         boolean booleanValue=detail&&booleanTarget();
         if(naming&&renaming)revealSelectedPlan(true);
         if(naming)positionNameWidgets();
-        nameBox.visible=naming&&showSidebar();
+        setInputVisible(nameBox,naming&&showSidebar());
         createButton.visible=showSidebar()&&(!naming||renaming);
         createButton.active=!naming&&!batchActive()&&!pickingRule&&!targetDirty&&!importing;
         saveNameButton.visible=cancelNameButton.visible=showSidebar()&&naming;
@@ -1314,9 +1361,11 @@ public final class CarpetRulePresetScreen extends Screen {
         deleteNameButton.visible=showSidebar()&&naming&&renaming;
         editPlanButton.visible=showSidebar();
         editPlanButton.active=available&&!targetDirty&&!importing&&(!naming||renaming);
-        ruleSearchBox.visible=showMiddle()&&selected!=null&&!importing&&!naming;
+        setInputVisible(ruleSearchBox,showMiddle()&&selected!=null&&!importing&&!naming);
         pickOwnerButton.visible=pickCategoryButton.visible=showMiddle()&&selected!=null&&!importing&&!naming;
-        importPathBox.visible=confirmImportButton.visible=cancelImportButton.visible=showMiddle()&&importing;
+        boolean importVisible=showMiddle()&&importing;
+        setInputVisible(importPathBox,importVisible);
+        confirmImportButton.visible=cancelImportButton.visible=importVisible;
         browseImportButton.visible=showMiddle()&&importing;
         browseImportButton.active=!nativePickerPending;
         String browseLabel=tr(browsingImport
@@ -1331,7 +1380,7 @@ public final class CarpetRulePresetScreen extends Screen {
         openExportButton.active=!batchActive();
         pickRuleButton.visible=showMiddle()&&selected!=null&&!batchActive()&&!importing&&!naming;
         pickRuleButton.active=hasPlan&&CarpetRuleClientNetwork.catalog().isReady();
-        targetBox.visible=detail&&!booleanValue;
+        setInputVisible(targetBox,detail&&!booleanValue);
         valueChoiceButton.visible=detail&&!booleanValue&&!targetChoices().isEmpty();
         valueChoiceButton.active=!batchActive();
         int right=valueChoiceButton.visible?detailChoiceX():detailResetX();
@@ -1352,7 +1401,6 @@ public final class CarpetRulePresetScreen extends Screen {
         emptyImportButton.visible=selected==null&&showSidebar()&&!importing&&!naming&&!pickingRule;
         exportButton.active=!batchActive()&&!importing&&hasPlan&&!current.values().isEmpty();
         importButton.active=!batchActive()&&!pickingRule&&!naming;
-        CarpetRuleUiStyle.background(g,width,height);
         text(g,tr("dds-tweak.carpet_rules.plans.title"),MARGIN,17,0xFFFFFFFF);
         if(showSidebar())
             CarpetRuleUiStyle.rounded(g,MARGIN,TOP,MARGIN+sidebarWidth(),height-14,
@@ -2012,12 +2060,10 @@ public final class CarpetRulePresetScreen extends Screen {
             }
         }
         if(lines.isEmpty())return;
-        List<Component> tooltip=new ArrayList<>();
+        List<Component> tooltip=new ArrayList<>(lines.size());
         for(String line:lines)tooltip.add(MinecraftCompat.literal(line));
-        //#if MC >= 12106
-        g.setComponentTooltipForNextFrame(font,tooltip,mouseX,mouseY);
-        //#elseif MC >= 12000
-        //$$ g.renderComponentTooltip(font,tooltip,mouseX,mouseY);
+        //#if MC >= 12000
+        CarpetRuleNativeTooltip.draw(g,font,tooltip,mouseX,mouseY,width,height);
         //#elseif MC >= 11600
         //$$ renderComponentTooltip(g,tooltip,mouseX,mouseY);
         //#else
@@ -2128,6 +2174,7 @@ public final class CarpetRulePresetScreen extends Screen {
 
     //#if MC >= 12109
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick){
+        event=virtualMouse(event);
         if(valueChoicesOpen&&handleTargetChoiceClick(event.x(),event.y(),event.button()))return true;
         if(!filterPopup.isEmpty()&&handleFilterClick(event.x(),event.y(),event.button()))return true;
         if(super.mouseClicked(event,doubleClick)){
@@ -2138,6 +2185,7 @@ public final class CarpetRulePresetScreen extends Screen {
     }
     //#else
     //$$ @Override public boolean mouseClicked(double x,double y,int button){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(valueChoicesOpen&&handleTargetChoiceClick(x,y,button))return true;
     //$$     if(!filterPopup.isEmpty()&&handleFilterClick(x,y,button))return true;
     //$$     if(super.mouseClicked(x,y,button)){
@@ -2237,11 +2285,13 @@ public final class CarpetRulePresetScreen extends Screen {
 
     //#if MC >= 12002
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        x=virtualMouseX(x);y=virtualMouseY(y);
         if(scroll(x,y,vertical))return true;
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
     //#else
     //$$ @Override public boolean mouseScrolled(double x,double y,double vertical){
+    //$$     x=virtualMouseX(x);y=virtualMouseY(y);
     //$$     if(scroll(x,y,vertical))return true;
     //$$     return super.mouseScrolled(x,y,vertical);
     //$$ }

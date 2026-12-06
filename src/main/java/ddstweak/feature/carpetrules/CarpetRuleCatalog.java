@@ -19,6 +19,8 @@ public final class CarpetRuleCatalog {
     private Object connection;
     private long generation;
     private boolean synchronizedSnapshot;
+    private long revision,identityRevision,snapshotRevision=-1;
+    private List<RemoteRule> cachedSnapshot=Collections.emptyList();
     private final Map<RuleKey, RemoteRule> rules = new LinkedHashMap<>();
 
     public synchronized long connect(Object token) {
@@ -28,6 +30,8 @@ public final class CarpetRuleCatalog {
             generation++;
             synchronizedSnapshot = false;
             rules.clear();
+            revision++;
+            identityRevision++;
         }
         return generation;
     }
@@ -37,6 +41,8 @@ public final class CarpetRuleCatalog {
         generation++;
         synchronizedSnapshot = false;
         rules.clear();
+        revision++;
+        identityRevision++;
     }
 
     /** Atomically replace the entire server catalog, rejecting duplicate rule identities. */
@@ -46,16 +52,24 @@ public final class CarpetRuleCatalog {
         for (RemoteRule rule : snapshot) {
             if (rule == null || incoming.putIfAbsent(rule.key(), rule) != null) return false;
         }
+        boolean changedKeys=!synchronizedSnapshot||!rules.keySet().equals(incoming.keySet());
         rules.clear();
         rules.putAll(incoming);
         synchronizedSnapshot = true;
+        revision++;
+        if(changedKeys)identityRevision++;
         return true;
     }
 
     /** An incremental Carpet rule update is accepted only after a full snapshot. */
     public synchronized boolean update(Object token, RemoteRule rule) {
         if (connection == null || connection != token || !synchronizedSnapshot || rule == null) return false;
-        rules.put(rule.key(), rule);
+        RemoteRule previous=rules.put(rule.key(),rule);
+        if(previous==null){
+            revision++;
+            identityRevision++;
+        }else if(!previous.value().equals(rule.value())
+                ||previous.managerExplicit()!=rule.managerExplicit())revision++;
         return true;
     }
 
@@ -67,13 +81,23 @@ public final class CarpetRuleCatalog {
         return generation;
     }
 
+    /** Changes only when a rule identity is added/removed or the session changes. */
+    public synchronized long identityRevision(){return identityRevision;}
+
+    /** Changes when displayed catalog content changes. */
+    public synchronized long revision(){return revision;}
+
     public synchronized RemoteRule get(RuleKey key) {
         return rules.get(key);
     }
 
     public synchronized List<RemoteRule> snapshot() {
         if (!isReady()) return Collections.emptyList();
-        return Collections.unmodifiableList(new ArrayList<>(rules.values()));
+        if(snapshotRevision!=revision){
+            cachedSnapshot=Collections.unmodifiableList(new ArrayList<>(rules.values()));
+            snapshotRevision=revision;
+        }
+        return cachedSnapshot;
     }
 
     public static final class RuleKey {

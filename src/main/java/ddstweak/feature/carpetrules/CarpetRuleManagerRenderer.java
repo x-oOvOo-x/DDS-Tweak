@@ -516,7 +516,7 @@ final class CarpetRuleManagerRenderer {
         if(hover&&kind==CarpetRuleSidebar.Kind.MODIFIED)
             owner.hoveredSourceLabel=owner.tr("dds-tweak.carpet_rules.sidebar.modified_note");
         if(hover&&kind==CarpetRuleSidebar.Kind.OWNER){
-            String full=CarpetRuleClientNetwork.sourceDisplayName(id);
+            String full=owner.sourceDisplayName(id);
             String shown=CarpetRuleSidebar.sourceLabel(id,full);
             if(!shown.equals(text)||owner.renderFont().width(text)>available)owner.hoveredSourceLabel=shown;
         }

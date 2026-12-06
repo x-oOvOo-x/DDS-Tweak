@@ -26,6 +26,52 @@ final class ClickThroughContractTest {
         assertTrue(mode.contains("ALWAYS(\"always\")"));
     }
 
+    @Test void fastItemFramesUseOptionalBlockTargetWithSameFrameModes() throws Exception {
+        String resolver=read("src/main/java/ddstweak/feature/clickthrough/ClickThroughTargetResolver.java");
+        assertTrue(resolver.contains("//#if MC >= 12001"));
+        assertTrue(resolver.contains("\"fastitemframes:item_frame\""));
+        assertTrue(resolver.contains("\"fastitemframes:glow_item_frame\""));
+        assertTrue(resolver.contains("state.hasProperty(BlockStateProperties.FACING)"));
+        assertTrue(resolver.contains("hit.getDirection()!=side"));
+        assertTrue(resolver.contains("pos.relative(side.getOpposite())"));
+        assertTrue(resolver.contains("ClickThroughGeometry.supportHit("));
+        assertTrue(resolver.contains("clickThroughMode()==ClickThroughMode.ALWAYS"));
+        assertTrue(resolver.contains("ClickThroughSupportPolicy.canClickThrough(level,player,redirected)"));
+        assertTrue(resolver.contains("player.isShiftKeyDown()"));
+        assertTrue(resolver.contains("entityHit.getEntity() instanceof ItemFrame"));
+        assertFalse(resolver.contains("import fuzs.fastitemframes"));
+    }
+
+    @Test void foregroundModifierPreservesOnlyFrameHitsWithoutConsumingRightClick() throws Exception {
+        String resolver=read("src/main/java/ddstweak/feature/clickthrough/ClickThroughTargetResolver.java");
+        String hotkeys=read("src/main/java/ddstweak/config/Hotkeys.java");
+        String compat=read("src/main/java/ddstweak/platform/malilib/MalilibCompat.java");
+        String screen=read("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
+
+        assertTrue(hotkeys.contains("CLICK_THROUGH_FOREGROUND=MalilibCompat.modifierHotkey(\"clickThroughForeground\",\"LEFT_CONTROL\""));
+        assertTrue(hotkeys.contains("CLICK_THROUGH_FOREGROUND,DDS_UNDO,DDS_REDO"));
+        assertTrue(compat.contains("KeybindSettings.MODIFIER_INGAME"));
+        assertTrue(compat.contains("new LegacyTranslatedHotkey(name,value,KeybindSettings.MODIFIER_INGAME"));
+        assertTrue(screen.contains("c.add(Hotkeys.CLICK_THROUGH_FOREGROUND)"));
+        assertTrue(screen.contains("Configs.Tweaks.CLICK_THROUGH_MODE,Hotkeys.CLICK_THROUGH_FOREGROUND"));
+        assertTrue(resolver.contains("Hotkeys.CLICK_THROUGH_FOREGROUND.getKeybind().isKeybindHeld()"));
+        assertTrue(resolver.contains("&&isFrameTarget(original,level)"));
+        assertTrue(resolver.contains("((EntityHitResult)hit).getEntity() instanceof ItemFrame"));
+        assertTrue(resolver.contains("return isFastItemFrame(level.getBlockState("));
+        assertTrue(resolver.indexOf("player.isShiftKeyDown()")<resolver.indexOf("CLICK_THROUGH_FOREGROUND.getKeybind()"),
+                "Shift must preserve Fast Item Frames invisibility toggling");
+        assertFalse(resolver.contains("RELEASE_SHIFT_KEY"));
+    }
+
+    @Test void foregroundModifierLegacyPreprocessorMarkersAreValid() throws Exception {
+        String compat=read("src/main/java/ddstweak/platform/malilib/MalilibCompat.java");
+        String legacy="//"+(char)36+(char)36;
+        assertFalse(java.util.regex.Pattern.compile("(?m)^\\s*//\\$(?!\\$)").matcher(compat).find(),
+                "Legacy branches require two dollar signs in their preprocess marker");
+        assertTrue(compat.contains(legacy+" return new LegacyTranslatedHotkey(name,value,KeybindSettings.MODIFIER_INGAME,translationPrefix);"));
+        assertTrue(compat.contains(legacy+"     LegacyTranslatedHotkey(String name,String value,KeybindSettings settings,String prefix){"));
+    }
+
     @Test void smartPolicyCoversPredictableVanillaInteractions() throws Exception {
         String policy=read("src/main/java/ddstweak/feature/clickthrough/ClickThroughSupportPolicy.java");
         assertTrue(policy.contains("state.getMenuProvider(level,pos)!=null"));

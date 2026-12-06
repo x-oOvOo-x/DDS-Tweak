@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import ddstweak.config.DdsTweakConfigPaths;
+import ddstweak.config.DdsTweakJsonFiles;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -24,15 +25,17 @@ import java.util.Set;
 /** Local UI organization. These entries never establish that a server rule exists. */
 public final class CarpetRulePreferences {
     private static final int MAX_ITEMS = 8192;
-    private static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private long revision;
+    public long revision(){return revision;}
     private final Set<CarpetRuleCatalog.RuleKey> favorites = new LinkedHashSet<>();
     private final Map<String, Set<CarpetRuleCatalog.RuleKey>> groups = new LinkedHashMap<>();
 
     public boolean isFavorite(CarpetRuleCatalog.RuleKey key) { return favorites.contains(key); }
 
     public boolean toggleFavorite(CarpetRuleCatalog.RuleKey key) {
-        if (favorites.remove(key)) return false;
-        if (favorites.size() < MAX_ITEMS) favorites.add(key);
+        if (favorites.remove(key)) { revision++; return false; }
+        if (favorites.size() < MAX_ITEMS && favorites.add(key)) revision++;
         return favorites.contains(key);
     }
 
@@ -47,6 +50,7 @@ public final class CarpetRulePreferences {
     public boolean createGroup(String name) {
         if (!validName(name) || groups.containsKey(name) || groups.size() >= 128) return false;
         groups.put(name, new LinkedHashSet<>());
+        revision++;
         return true;
     }
 
@@ -57,16 +61,22 @@ public final class CarpetRulePreferences {
             updated.put(e.getKey().equals(oldName)?newName:e.getKey(),e.getValue());
         groups.clear();
         groups.putAll(updated);
+        revision++;
         return true;
     }
 
-    public boolean removeGroup(String name) { return groups.remove(name) != null; }
+    public boolean removeGroup(String name) {
+        if(groups.remove(name)==null)return false;
+        revision++;
+        return true;
+    }
 
     public boolean setGroupMembership(String group, CarpetRuleCatalog.RuleKey key, boolean include) {
         Set<CarpetRuleCatalog.RuleKey> keys = groups.get(group);
         if (keys == null) return false;
-        if (!include) return keys.remove(key);
-        return keys.size() < MAX_ITEMS && keys.add(key);
+        boolean changed=!include?keys.remove(key):keys.size()<MAX_ITEMS&&keys.add(key);
+        if(changed)revision++;
+        return changed;
     }
 
     public boolean inGroup(String group, CarpetRuleCatalog.RuleKey key) {
@@ -82,7 +92,7 @@ public final class CarpetRulePreferences {
         for (Map.Entry<String, Set<CarpetRuleCatalog.RuleKey>> item : groups.entrySet())
             collection.add(item.getKey(), keysToJson(item.getValue()));
         root.add("groups", collection);
-        return root.toString();
+        return DdsTweakJsonFiles.prettyPrint(root);
     }
 
     public static CarpetRulePreferences parse(String json) {

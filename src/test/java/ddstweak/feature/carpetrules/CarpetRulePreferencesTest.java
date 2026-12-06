@@ -11,7 +11,10 @@ final class CarpetRulePreferencesTest {
         assertTrue(p.toggleFavorite(a));
         assertTrue(p.createGroup("生电"));
         assertTrue(p.setGroupMembership("生电", b, true));
-        CarpetRulePreferences q = CarpetRulePreferences.parse(p.serialize());
+        String json = p.serialize();
+        assertTrue(json.contains(System.lineSeparator() + "  \"version\""));
+        assertTrue(json.endsWith(System.lineSeparator()));
+        CarpetRulePreferences q = CarpetRulePreferences.parse(json);
         assertTrue(q.isFavorite(a));
         assertFalse(q.isFavorite(b));
         assertTrue(q.inGroup("生电", b));

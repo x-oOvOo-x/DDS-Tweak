@@ -80,8 +80,10 @@ final class PhaseF2PayloadCodecBackfillContractTest {
 
     @Test
     void target1219HasDedicatedDevelopmentNodeAndCorrectMappingBoundary() throws IOException {
-        String legacyRange = read("versions/1.21.10/gradle.properties");
-        assertTrue(legacyRange.contains("minecraft_dependency=>=1.21.9 <=1.21.10"));
+        java.util.Properties target12110 = new java.util.Properties();
+        target12110.load(new java.io.StringReader(read("versions/1.21.10/gradle.properties")));
+        assertEquals("1.21.10", target12110.getProperty("minecraft_dependency"));
+        assertEquals("1.21.10", target12110.getProperty("game_versions"));
 
         String properties = read("versions/1.21.9/gradle.properties");
         assertTrue(properties.contains("minecraft_version=1.21.9"));

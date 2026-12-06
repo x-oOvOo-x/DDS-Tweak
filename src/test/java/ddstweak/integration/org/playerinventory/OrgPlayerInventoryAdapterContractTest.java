@@ -121,10 +121,10 @@ final class OrgPlayerInventoryAdapterContractTest{
         assertFalse(menu.contains("ORG_STORAGE_MAPPING=createMapping(0,36)"));
         assertTrue(menu.contains("ORG_EQUIPMENT_MAPPING=createMapping(36,7)"));
         assertTrue(menu.contains("ORG_DISABLED_MAPPING=createMapping(43,11)"));
-        assertTrue(menu.contains("new EquipmentClientSlot(equipment,0,8,8,false,helmetIcon())"));
-        assertTrue(menu.contains("new EquipmentClientSlot(equipment,1,8,26,false,chestplateIcon())"));
-        assertTrue(menu.contains("new EquipmentClientSlot(equipment,2,8,44,false,leggingsIcon())"));
-        assertTrue(menu.contains("new EquipmentClientSlot(equipment,3,8,62,false,bootsIcon())"));
+        assertTrue(menu.contains("new EquipmentClientSlot(equipment,0,8,8,EquipmentSlot.HEAD,helmetIcon())"));
+        assertTrue(menu.contains("new EquipmentClientSlot(equipment,1,8,26,EquipmentSlot.CHEST,chestplateIcon())"));
+        assertTrue(menu.contains("new EquipmentClientSlot(equipment,2,8,44,EquipmentSlot.LEGS,leggingsIcon())"));
+        assertTrue(menu.contains("new EquipmentClientSlot(equipment,3,8,62,EquipmentSlot.FEET,bootsIcon())"));
         assertTrue(menu.contains("addSlot(hidden(equipment,5));addSlot(hidden(equipment,6))"));
         assertTrue(menu.contains("ORG_EQUIPMENT_END=41"));
         assertTrue(menu.contains("if(slot<ORG_EQUIPMENT_END)return PlayerInventorySlotRole.EQUIPMENT"));

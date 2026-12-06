@@ -24,6 +24,8 @@ public final class CarpetRuleWire {
     private static final String NATIVE_PAYLOAD = "carpet.network.CarpetClient$CarpetPayload";
     // CarpetClient.DATA in the legacy carpet:hello framing (before MC 1.20.2).
     private static final int LEGACY_DATA = 1;
+    private static final int LEGACY_HI = 69;
+    private static final int LEGACY_HELLO = 420;
 
     private CarpetRuleWire() {}
 
@@ -53,6 +55,21 @@ public final class CarpetRuleWire {
         }
     }
 
+    /** Distinguish the legacy Carpet HI frame from DATA without consuming its ByteBuf. */
+    public static boolean isLegacyHi(Object raw){
+        //#if MC < 12002
+        //$$ if(raw instanceof ClientboundCustomPayloadPacket){
+        //$$     ClientboundCustomPayloadPacket packet=(ClientboundCustomPayloadPacket)raw;
+        //$$     if(!CarpetRuleProtocol.CHANNEL.equals(packet.getIdentifier()))return false;
+        //$$     try{
+        //$$         FriendlyByteBuf data=new FriendlyByteBuf(packet.getData().duplicate());
+        //$$         return data.readVarInt()==LEGACY_HI;
+        //$$     }catch(RuntimeException ignored){return false;}
+        //$$ }
+        //#endif
+        return false;
+    }
+
     public static boolean send(ClientPacketListener connection, CompoundTag envelope) {
         if (connection == null || envelope == null) return false;
         //#if MC >= 12002
@@ -80,8 +97,19 @@ public final class CarpetRuleWire {
 
     public static boolean hello(ClientPacketListener connection) {
         if (connection == null) return false;
+        //#if MC < 12002
+        //$$ // Carpet <=1.20.1 expects VarInt 420 followed by a UTF version string,
+        //$$ // not DATA=1 followed by an NBT compound containing key "420".
+        //$$ FriendlyByteBuf buf=new FriendlyByteBuf(Unpooled.buffer());
+        //$$ buf.writeVarInt(LEGACY_HELLO);
+        //$$ buf.writeUtf("DDS-Tweak rule client");
+        //$$ connection.getConnection().send(
+        //$$         new ServerboundCustomPayloadPacket(CarpetRuleProtocol.CHANNEL,buf));
+        //$$ return true;
+        //#else
         CompoundTag envelope = new CompoundTag();
         envelope.putString("420", "DDS-Tweak rule client");
         return send(connection,envelope);
+        //#endif
     }
 }

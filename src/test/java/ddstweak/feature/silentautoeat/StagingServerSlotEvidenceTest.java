@@ -166,4 +166,75 @@ final class StagingServerSlotEvidenceTest {
         e.observe(0,13,"stone");
         assertTrue(e.pairedMatchingUpdatesSeen());
     }
+    @Test void acceptsOnlyTheThreeClickRestoreIntermediateLayouts(){
+        StagingServerSlotEvidence<String> e=evidence();
+        e.armLegacyThreeClickRestore(1,5,45,"food-returned","shield",
+                "shield","empty","food-returned");
+        e.observe(1,5,"empty");
+        e.observe(1,45,"food-returned");
+        e.observe(1,45,"shield");
+        e.observe(1,5,"food-returned");
+        assertFalse(e.hasConflict());
+        assertTrue(e.pairedMatchingUpdatesSeen());
+    }
+
+    @Test void rejectsUnexpectedIntermediateOrLateReversion(){
+        StagingServerSlotEvidence<String> unexpected=evidence();
+        unexpected.armLegacyThreeClickRestore(1,5,45,"food-returned","shield",
+                "shield","empty","food-returned");
+        unexpected.observe(1,5,"diamond");
+        assertTrue(unexpected.hasConflict());
+
+        StagingServerSlotEvidence<String> late=evidence();
+        late.armLegacyThreeClickRestore(1,5,45,"food-returned","shield",
+                "shield","empty","food-returned");
+        late.observe(1,5,"empty");
+        late.observe(1,45,"shield");
+        late.observe(1,5,"food-returned");
+        late.observe(1,5,"shield");
+        assertTrue(late.hasConflict());
+    }
+
+    @Test void ignoresUnrelatedPacketsAndSupportsEmptyOriginalOffhand(){
+        StagingServerSlotEvidence<String> e=evidence();
+        e.armLegacyThreeClickRestore(1,5,45,"food-returned","empty",
+                "empty","empty","food-returned");
+        e.observe(2,5,"diamond");
+        e.observe(1,4,"diamond");
+        e.observe(1,45,"empty");
+        e.observe(1,5,"food-returned");
+        assertFalse(e.hasConflict());
+        assertTrue(e.pairedMatchingUpdatesSeen());
+    }
+
+    @Test void fullSnapshotUsesTheSameSequenceAwareValidation(){
+        StagingServerSlotEvidence<String> e=evidence();
+        e.armLegacyThreeClickRestore(1,5,45,"food-returned","shield",
+                "shield","empty","food-returned");
+        List<String> intermediate=new ArrayList<>();
+        for(int i=0;i<46;i++)intermediate.add("unrelated");
+        intermediate.set(5,"empty");
+        intermediate.set(45,"food-returned");
+        e.observeSnapshot(1,intermediate);
+        assertFalse(e.hasConflict());
+        List<String> restored=new ArrayList<>(intermediate);
+        restored.set(5,"food-returned");
+        restored.set(45,"shield");
+        e.observeSnapshot(1,restored);
+        assertFalse(e.hasConflict());
+        assertTrue(e.pairedMatchingUpdatesSeen());
+    }
+
+    @Test void finalPairRequiresBothFinalSlotUpdates(){
+        StagingServerSlotEvidence<String> e=evidence();
+        e.armLegacyThreeClickRestore(1,5,45,"food-returned","shield",
+                "shield","empty","food-returned");
+        e.observe(1,5,"empty");
+        e.observe(1,45,"food-returned");
+        assertFalse(e.pairedMatchingUpdatesSeen());
+        e.observe(1,45,"shield");
+        assertFalse(e.pairedMatchingUpdatesSeen());
+        e.observe(1,5,"food-returned");
+        assertTrue(e.pairedMatchingUpdatesSeen());
+    }
 }

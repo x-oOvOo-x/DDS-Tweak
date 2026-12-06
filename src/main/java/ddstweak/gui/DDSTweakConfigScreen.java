@@ -15,6 +15,9 @@ import fi.dy.masa.malilib.config.gui.ConfigOptionListenerResetConfig;
 import fi.dy.masa.malilib.gui.interfaces.ISliderCallback;
 import fi.dy.masa.malilib.gui.widgets.WidgetSlider;
 import ddstweak.config.Hotkeys;
+//#if MC >= 12111
+import ddstweak.feature.redstoneinspector.RedstoneInspectorFeature;
+//#endif
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.gui.GuiConfigsBase;
 import fi.dy.masa.malilib.gui.MaLiLibIcons;
@@ -49,8 +52,17 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     private static final Map<IConfigBase,IConfigBase> PARENTS=createParents();
     private static final Set<IConfigBase> EXPANDED=Collections.newSetFromMap(new IdentityHashMap<>());
     public DDSTweakConfigScreen(){super(10,50,DDSTweakReference.MOD_ID,null,"dds-tweak.gui.title.configs",DDSTweakReference.MOD_VERSION);}
-    @Override public void initGui(){super.initGui();clearOptions();int x=10;for(ConfigGuiTab t:ConfigGuiTab.values())x+=createButton(x,26,t);createCarpetButton(x,26);}
-    private void createCarpetButton(int x,int y){ButtonGeneric b=new ButtonGeneric(x,y,-1,20,StringUtils.translate("dds-tweak.gui.button.config_gui.carpet"));addButton(b,(button,mouse)->MinecraftCompat.setScreen(Minecraft.getInstance(),new CarpetRuleManagerScreen(this)));}
+    @Override public void initGui(){
+        super.initGui();
+        clearOptions();
+        int x=10;
+        for(ConfigGuiTab t:ConfigGuiTab.values())x+=createButton(x,26,t);
+        createCarpetButton(x,26);
+    }
+    private void createCarpetButton(int x,int y){
+        ButtonGeneric b=new ButtonGeneric(x,y,-1,20,StringUtils.translate("dds-tweak.gui.button.config_gui.carpet"));
+        addButton(b,(button,mouse)->MinecraftCompat.setScreen(Minecraft.getInstance(),new CarpetRuleManagerScreen(this)));
+    }
     private int createButton(int x,int y,ConfigGuiTab t){ButtonGeneric b=new ButtonGeneric(x,y,-1,20,t.display());b.setEnabled(tab!=t);addButton(b,new ButtonListener(t,this));return b.getWidth()+2;}
     @Override protected int getConfigWidth(){return 260;}
     @Override public List<ConfigOptionWrapper> getConfigs(){return rows(false);}
@@ -91,6 +103,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Tweaks.ENHANCED_INVENTORY_GUI);
         c.add(Configs.Tweaks.CLICK_THROUGH);
         c.add(Configs.Tweaks.CLICK_THROUGH_MODE);
+        c.add(Hotkeys.CLICK_THROUGH_FOREGROUND);
         c.add(Configs.Tweaks.AUTO_EAT);
         c.add(Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY);
         c.add(Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD);
@@ -106,8 +119,14 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Tweaks.DROP_CONFIRM_BLACKLIST);
         c.add(Configs.Tweaks.DROP_CONFIRM_WHITELIST);
         c.add(Configs.Tweaks.HELPFUL_HITBOXES);
+        //#if MC >= 11601
         c.add(Configs.Tweaks.CAMERA_PLAYER_SELECTOR);
         c.add(Hotkeys.CAMERA_PLAYER_SELECTOR);
+        c.add(Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES);
+        //#endif
+        //#if MC >= 12101
+        c.add(Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT);
+        //#endif
         c.add(Configs.Tweaks.QUICK_MUTE);
         //#if MC >= 12106
         c.add(Configs.Tweaks.HAPPY_GHAST_RIDING_SPEED_MULTIPLIER);
@@ -122,11 +141,21 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Visual.BLOCK_SOUND_HIGHLIGHT_DURATION);
         c.add(Configs.Visual.BLOCK_SOUND_MAX_HIGHLIGHTS);
         c.add(Configs.Visual.BLOCK_SOUND_REPEATED_ONLY);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR_VIEW);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR_RANGE);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR_MAX_MARKERS);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR_INCLUDE);
+        c.add(Configs.Visual.REDSTONE_INSPECTOR_EXCLUDE);
+        c.add(Hotkeys.INSPECT_REDSTONE_TARGET);
+        c.add(Hotkeys.RESCAN_REDSTONE);
         //#endif
         return c;
     }
     private static List<IConfigBase> tweakConfigs(){
         List<IConfigBase> c=new ArrayList<>();
+        c.add(Configs.Tweaks.CREATIVE_CLEAR_SLOT_PROTECTION);
+        c.add(Hotkeys.EDIT_CREATIVE_CLEAR_SLOTS);
         //#if MC >= 12106
         c.add(Configs.Tweaks.NO_COMMAND_CONFIRM);
         //#endif
@@ -134,6 +163,14 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Tweaks.DISABLE_AUTO_SLEEP_CHAT);
         //#if MC >= 11502
         c.add(Configs.Tweaks.CHAT_TOOLTIP_OCCLUSION);
+        //#endif
+        //#if MC >= 11605
+        c.add(Configs.Tweaks.COMMAND_SUGGESTION_PLAYER_PRIORITY);
+        //#endif
+        //#if MC >= 12111
+        if (ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported()) {
+            c.add(Configs.Tweaks.LITEMATICA_REPLACE_PRESERVE_STATE);
+        }
         //#endif
         c.add(Configs.Tweaks.SCROLL_BOOK_PAGES);
         c.add(Configs.Tweaks.SCROLL_BOOK_CTRL_MULTIPLIER);
@@ -148,6 +185,15 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Visual.GAMMA_OVERRIDE_VALUE);
         c.add(Configs.Visual.STACK_COUNT_SCALE_ENABLED);
         c.add(Configs.Visual.STACK_COUNT_SCALE);
+        //#if MC >= 12101
+        c.add(Configs.Visual.MINIHUD_INDEPENDENT_INVENTORY_PREVIEW);
+        //#endif
+        //#if MC >= 11701
+        c.add(Configs.Visual.MINIHUD_CDA_BEACON_RANGE);
+        //#endif
+        //#if MC >= 11802
+        c.add(Configs.Visual.MINIHUD_FREE_CAMERA_BEACON_FIX);
+        //#endif
         //#if MC >= 12101
         c.add(Configs.Visual.COMPACT_STATUS_EFFECTS);
         c.add(Configs.Visual.COMPACT_STATUS_EFFECTS_ON_LEFT);
@@ -173,11 +219,24 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Visual.LOCATOR_EXCLUDE);
         //#endif
         //#if MC >= 12111
+        c.add(Hotkeys.FAKE_PLAYER_RANGE_PREVIEW);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FULL_HEIGHT);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FACE_ALPHA);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LINE_ALPHA);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LOADING_COLOR);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_SIMULATION_COLOR);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK_COLOR);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE_MODE);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE_BLACKLIST);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE_WHITELIST);
         c.add(Configs.Visual.TAB_FAKE_PLAYERS_LAST);
+        //#endif
+        //#if MC >= 11404
+        c.add(Configs.Visual.NETHER_PORTAL_SIDE_RENDERING);
+        c.add(Configs.Visual.END_PORTAL_SIDE_RENDERING);
         //#endif
         return c;
     }
@@ -185,6 +244,9 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         List<IConfigBase> c=new ArrayList<>();
         c.add(Hotkeys.OPEN_CONFIG_SCREEN);
         c.add(Hotkeys.OPEN_CARPET_RULE_MANAGER);
+        //#if MC >= 12111
+        c.add(Hotkeys.FAKE_PLAYER_DISTANCE);
+        //#endif
         c.add(Configs.Tweaks.SHOW_ORIGINAL_CONFIG_NAME);
         c.add(Configs.Tweaks.ORIGINAL_CONFIG_NAME_SCALE);
         c.add(Configs.Visual.PLAYER_HEAD_WINDOW_ICON);
@@ -414,14 +476,17 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     /** Only settings with real suboptions get a disclosure arrow; storage remains unchanged. */
     private static Map<IConfigBase,IConfigBase> createParents(){
         Map<IConfigBase,IConfigBase> parents=new IdentityHashMap<>();
-        group(parents,Configs.Tweaks.CLICK_THROUGH,Configs.Tweaks.CLICK_THROUGH_MODE);
+        group(parents,Configs.Tweaks.CLICK_THROUGH,Configs.Tweaks.CLICK_THROUGH_MODE,Hotkeys.CLICK_THROUGH_FOREGROUND);
         group(parents,Configs.Tweaks.AUTO_EAT,
                 Configs.Tweaks.AUTO_EAT_OFFHAND_POLICY,Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD,Configs.Tweaks.AUTO_EAT_NO_SLOWDOWN,
                 Configs.Tweaks.AUTO_EAT_FOOD_BLACKLIST);
+        group(parents,Configs.Tweaks.CREATIVE_CLEAR_SLOT_PROTECTION,Hotkeys.EDIT_CREATIVE_CLEAR_SLOTS);
         group(parents,Configs.Tweaks.CONFIRM_ITEM_DROP,
                 Configs.Tweaks.DROP_CONFIRM_MODE,Configs.Tweaks.DROP_CONFIRM_BLACKLIST,
                 Configs.Tweaks.DROP_CONFIRM_WHITELIST);
-        group(parents,Configs.Tweaks.CAMERA_PLAYER_SELECTOR,Hotkeys.CAMERA_PLAYER_SELECTOR);
+        //#if MC >= 11601
+        group(parents,Configs.Tweaks.CAMERA_PLAYER_SELECTOR,Hotkeys.CAMERA_PLAYER_SELECTOR,Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES);
+        //#endif
         group(parents,Configs.Tweaks.SCROLL_BOOK_PAGES,Configs.Tweaks.SCROLL_BOOK_CTRL_MULTIPLIER);
         group(parents,Configs.Visual.GAMMA_OVERRIDE,Configs.Visual.GAMMA_OVERRIDE_VALUE);
         group(parents,Configs.Visual.STACK_COUNT_SCALE_ENABLED,Configs.Visual.STACK_COUNT_SCALE);
@@ -430,6 +495,11 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 Configs.Visual.BLOCK_SOUND_BLOCK_BLACKLIST,Configs.Visual.BLOCK_SOUND_BLOCK_WHITELIST,
                 Configs.Visual.BLOCK_SOUND_RANGE,Configs.Visual.BLOCK_SOUND_HIGHLIGHT_DURATION,
                 Configs.Visual.BLOCK_SOUND_MAX_HIGHLIGHTS,Configs.Visual.BLOCK_SOUND_REPEATED_ONLY);
+        group(parents,Configs.Visual.REDSTONE_INSPECTOR,
+                Configs.Visual.REDSTONE_INSPECTOR_VIEW,Configs.Visual.REDSTONE_INSPECTOR_RANGE,
+                Configs.Visual.REDSTONE_INSPECTOR_MAX_MARKERS,Configs.Visual.REDSTONE_INSPECTOR_INCLUDE,
+                Configs.Visual.REDSTONE_INSPECTOR_EXCLUDE,
+                Hotkeys.INSPECT_REDSTONE_TARGET,Hotkeys.RESCAN_REDSTONE);
         //#endif
         //#if MC >= 12101
         group(parents,Configs.Visual.COMPACT_STATUS_EFFECTS,
@@ -446,6 +516,11 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 Configs.Visual.LOCATOR_INCLUDE,Configs.Visual.LOCATOR_EXCLUDE);
         //#endif
         //#if MC >= 12111
+        group(parents,Hotkeys.FAKE_PLAYER_RANGE_PREVIEW,Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT,
+                Configs.Visual.FAKE_PLAYER_RANGE_FULL_HEIGHT,Configs.Visual.FAKE_PLAYER_RANGE_FACE_ALPHA,
+                Configs.Visual.FAKE_PLAYER_RANGE_LINE_ALPHA,Configs.Visual.FAKE_PLAYER_RANGE_LOADING_COLOR,
+                Configs.Visual.FAKE_PLAYER_RANGE_SIMULATION_COLOR,Configs.Visual.FAKE_PLAYER_RANGE_WEAK,
+                Configs.Visual.FAKE_PLAYER_RANGE_WEAK_COLOR);
         group(parents,Configs.Visual.BETTER_SNOW_COVERAGE,
                 Configs.Visual.BETTER_SNOW_COVERAGE_MODE,Configs.Visual.BETTER_SNOW_COVERAGE_BLACKLIST,
                 Configs.Visual.BETTER_SNOW_COVERAGE_WHITELIST);
@@ -544,6 +619,16 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                     width-disclosure-LABEL_TO_CONTROL_GAP,config);
             captureOriginalName(x+indent,y,Math.max(20,labelWidth-indent),config);
             addDisclosure(x,y,labelWidth,config);
+            //#if MC >= 12111
+            if(config==Configs.Visual.REDSTONE_INSPECTOR){
+                int available=labelWidth-getStringWidth(config.getConfigGuiDisplayName())-16;
+                if(available>=68){
+                    ButtonGeneric refresh=new ButtonGeneric(x+labelWidth-68,y+1,66,20,
+                            StringUtils.translate("dds-tweak.redstone_inspector.rescan_short"));
+                    addButton(refresh,(button,mouse)->RedstoneInspectorFeature.requestRescan());
+                }
+            }
+            //#endif
         }
         //#else
         //$$ @Override protected void addConfigOption(int x,int y,float zLevel,int labelWidth,int width,IConfigBase config){

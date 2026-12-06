@@ -130,13 +130,85 @@ final class SilentAutoEatRulesTest {
         assertTrue(SilentAutoEatRules.shouldBypassSlowdown(true,true));
     }
 
+    @Test void externalInventoryClickCannotTouchEitherOwnedSlotIndirectly(){
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(12,40,12,0,false,false,false));
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(12,40,5,40,true,false,false));
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(4,40,30,4,true,false,false));
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(12,3,30,3,true,false,false));
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(12,40,5,0,false,true,true));
+        assertTrue(SilentAutoEatRules.blocksInventoryClick(12,40,-999,0,false,true,true));
+        assertFalse(SilentAutoEatRules.blocksInventoryClick(12,40,5,0,false,false,true));
+        assertFalse(SilentAutoEatRules.blocksInventoryClick(12,40,5,0,false,true,false));
+        assertFalse(SilentAutoEatRules.blocksInventoryClick(-1,40,5,40,true,false,true));
+    }
+
+    @Test void worldSwapClickIsConsumedUntilTemporarySwapIsRestored(){
+        java.util.concurrent.atomic.AtomicInteger cancellations=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.BooleanSupplier owned=()->{
+            cancellations.incrementAndGet();
+            return SilentAutoEatRules.shouldDeferExplicitUse(true,true,12);
+        };
+        assertFalse(SilentAutoEatRules.allowWorldKeyClick(true,false,owned));
+        assertTrue(SilentAutoEatRules.allowWorldKeyClick(false,true,owned));
+        assertEquals(0,cancellations.get());
+        assertFalse(SilentAutoEatRules.allowWorldKeyClick(true,true,owned));
+        assertEquals(1,cancellations.get());
+        assertTrue(SilentAutoEatRules.allowWorldKeyClick(true,true,
+                ()->SilentAutoEatRules.shouldDeferExplicitUse(false,false,-1)));
+    }
+
+    @Test void recoveryRequiresAnUninterruptedStableWindow(){
+        assertFalse(SilentAutoEatRules.stableFor(-1,100,40));
+        assertFalse(SilentAutoEatRules.stableFor(100,139,40));
+        assertTrue(SilentAutoEatRules.stableFor(100,140,40));
+        assertFalse(SilentAutoEatRules.stableFor(139,140,40));
+    }
+
+    @Test void distinguishesObservedConsumptionFromUseCancellation(){
+        assertTrue(SilentAutoEatRules.observedConsume(0,6,1,0,false));
+        assertTrue(SilentAutoEatRules.observedConsume(10,10,5,4,true));
+        assertFalse(SilentAutoEatRules.observedConsume(10,10,5,5,true));
+        assertFalse(SilentAutoEatRules.observedConsume(10,10,5,0,false));
+    }
+
+    @Test void consumptionNeedsFinishEvidenceAndExactStackDelta(){
+        assertTrue(SilentAutoEatRules.confirmConsumed(true,false,1,0,false,true));
+        assertTrue(SilentAutoEatRules.confirmConsumed(true,false,1,1,false,true));
+        assertTrue(SilentAutoEatRules.confirmConsumed(false,true,5,4,true,false));
+        assertFalse(SilentAutoEatRules.confirmConsumed(false,false,1,0,false,true));
+        assertFalse(SilentAutoEatRules.confirmConsumed(true,true,5,5,true,false));
+        assertFalse(SilentAutoEatRules.confirmConsumed(true,true,5,3,true,false));
+        assertFalse(SilentAutoEatRules.confirmConsumed(true,true,1,1,false,false));
+        assertFalse(SilentAutoEatRules.confirmConsumed(true,true,2,0,false,true));
+        assertEquals(200L,SilentAutoEatRules.useTimeout(32));
+        assertEquals(640L,SilentAutoEatRules.useTimeout(600));
+        assertEquals((long)Integer.MAX_VALUE+40,SilentAutoEatRules.useTimeout(Integer.MAX_VALUE));
+    }
+
+    @Test void respawnIsAHardBoundaryButLiveDimensionReplacementKeepsRecoveryContext(){
+        assertTrue(SilentAutoEatRules.isRespawnBoundary(true,false,true));
+        assertFalse(SilentAutoEatRules.isRespawnBoundary(true,false,false));
+        assertFalse(SilentAutoEatRules.isRespawnBoundary(true,true,true));
+        assertFalse(SilentAutoEatRules.isRespawnBoundary(false,false,true));
+    }
+
+    @Test void settledRestoreLockCarriesOnlyAcrossLiveSameConnectionTransitions(){
+        assertTrue(SilentAutoEatRules.shouldCarrySettledRestoreAcrossLiveReplacement(true,false,true));
+        assertFalse(SilentAutoEatRules.shouldCarrySettledRestoreAcrossLiveReplacement(true,true,true));
+        assertFalse(SilentAutoEatRules.shouldCarrySettledRestoreAcrossLiveReplacement(false,false,true));
+        assertFalse(SilentAutoEatRules.shouldCarrySettledRestoreAcrossLiveReplacement(true,false,false));
+    }
+
     @Test void triggerRequiresEverySafetyGate(){
-        assertTrue(SilentAutoEatRules.shouldTrigger(true,true,false,false,true,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(false,true,false,false,true,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(true,false,false,false,true,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,true,false,true,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,true,true,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,false,false,14,14));
-        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,false,true,15,14));
+        assertTrue(SilentAutoEatRules.shouldTrigger(true,true,false,false,false,true,14,14));
+        assertTrue(SilentAutoEatRules.shouldTrigger(true,true,false,false,false,true,0,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(false,true,false,false,false,true,14,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,false,false,false,false,true,14,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,true,false,false,true,14,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,true,false,true,14,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,false,true,true,0,14),
+                "Creative mode must never trigger automatic eating even when hunger is low");
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,false,false,false,14,14));
+        assertFalse(SilentAutoEatRules.shouldTrigger(true,true,false,false,false,true,15,14));
     }
 }

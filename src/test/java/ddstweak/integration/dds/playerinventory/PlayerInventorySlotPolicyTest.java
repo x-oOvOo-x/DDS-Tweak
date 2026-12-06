@@ -44,6 +44,38 @@ final class PlayerInventorySlotPolicyTest {
             assertFalse(PlayerInventorySlotPolicy.isAutomaticStorageRole(role));
     }
 
+    @Test void manualQuickEquipUsesProviderMenuIds(){
+        String[] layouts={
+                PlayerInventoryLayouts.INVENTORY_V1,
+                PlayerInventoryLayouts.GCA_INVENTORY_V1,
+                PlayerInventoryLayouts.ORG_INVENTORY_V1,
+                PlayerInventoryLayouts.ORG_CONTROLS_V1
+        };
+        int[][] expected={{0,1,2,3,4},{1,2,3,4,7},{36,37,38,39,40},{1,2,3,4,7}};
+        for(int layout=0;layout<layouts.length;layout++){
+            for(int equipment=0;equipment<5;equipment++)
+                assertEquals(expected[layout][equipment],
+                        PlayerInventorySlotPolicy.equipmentMenuSlot(layouts[layout],equipment));
+            assertEquals(-1,PlayerInventorySlotPolicy.equipmentMenuSlot(layouts[layout],-1));
+            assertEquals(-1,PlayerInventorySlotPolicy.equipmentMenuSlot(layouts[layout],5));
+        }
+        assertEquals(-1,PlayerInventorySlotPolicy.equipmentMenuSlot(
+                PlayerInventoryLayouts.GCA_CONTROLLER_3_V1,0));
+        assertEquals(-1,PlayerInventorySlotPolicy.equipmentMenuSlot(
+                PlayerInventoryLayouts.ENDER_3_V1,0));
+    }
+
+    @Test void manualQuickEquipNeverGrantsAutomationAccessToEquipmentOrControls(){
+        for(PlayerInventorySlotRole role:PlayerInventorySlotRole.values()){
+            boolean storage=role==PlayerInventorySlotRole.MAIN
+                    ||role==PlayerInventorySlotRole.HOTBAR
+                    ||role==PlayerInventorySlotRole.VIEWER_MAIN
+                    ||role==PlayerInventorySlotRole.VIEWER_HOTBAR;
+            assertEquals(storage,PlayerInventorySlotPolicy.isQuickEquipSourceRole(role));
+        }
+        assertFalse(PlayerInventorySlotPolicy.isAutomaticStorageRole(PlayerInventorySlotRole.EQUIPMENT));
+    }
+
     @Test void bogusRangesCannotGrantAutomaticAccess(){
         List<Integer> ids=PlayerInventorySlotPolicy.targetStorageSlots(-4,4,4,7,
                 PlayerInventoryKind.INVENTORY,

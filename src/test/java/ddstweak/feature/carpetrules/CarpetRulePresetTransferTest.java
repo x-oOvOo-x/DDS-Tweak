@@ -39,12 +39,15 @@ final class CarpetRulePresetTransferTest {
 
     @TempDir Path directory;
 
-    @Test void exportsAndImportsPresetsWithoutLosingManagerIdentity(){
+    @Test void exportsAndImportsPresetsWithoutLosingManagerIdentity() throws Exception {
         CarpetRuleCatalog.RuleKey key=new CarpetRuleCatalog.RuleKey("tis","sameName");
         CarpetRulePresetStore from=new CarpetRulePresetStore();
         assertTrue(from.put("template","server",123L,false,Collections.singletonMap(key,"true")));
         Path file=directory.resolve("export.json");
         assertTrue(CarpetRulePresetTransfer.exportTo(file,from));
+        String exported = new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(exported.contains(System.lineSeparator() + "  \"version\""));
+        assertTrue(exported.endsWith(System.lineSeparator()));
         CarpetRulePresetStore into=new CarpetRulePresetStore();
         assertEquals(1,CarpetRulePresetTransfer.importFrom(file,into));
         assertEquals("true",into.get("template").values().get(key));
@@ -59,7 +62,10 @@ final class CarpetRulePresetTransferTest {
         assertEquals(-1,target.importJson(source.toJson()));
         assertEquals("false",target.get("new").values().get(key));
         String valid=source.toJson();
-        String damaged=valid.replace("\"manager\":\"carpet\"","\"manager\":\"bad name\"");
+        String damaged = valid.replaceFirst(
+                "\"manager\"\\s*:\\s*\"carpet\"",
+                "\"manager\": \"bad name\"");
+        assertNotEquals(valid, damaged);
         CarpetRulePresetStore clean=new CarpetRulePresetStore();
         assertEquals(-1,clean.importJson(damaged));
         assertEquals(0,clean.presets().size());

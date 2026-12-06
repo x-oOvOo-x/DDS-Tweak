@@ -176,7 +176,7 @@ final class ConfigRowGroupingTest {
                 "group(parents,Configs.Tweaks.CLICK_THROUGH,",
                 "group(parents,Configs.Tweaks.AUTO_EAT,",
                 "group(parents,Configs.Tweaks.CONFIRM_ITEM_DROP,",
-                "group(parents,Configs.Tweaks.CAMERA_PLAYER_SELECTOR,Hotkeys.CAMERA_PLAYER_SELECTOR)",
+                "group(parents,Configs.Tweaks.CAMERA_PLAYER_SELECTOR,Hotkeys.CAMERA_PLAYER_SELECTOR,Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES)",
                 "group(parents,Configs.Tweaks.SCROLL_BOOK_PAGES,",
                 "group(parents,Configs.Visual.GAMMA_OVERRIDE,",
                 "group(parents,Configs.Visual.STACK_COUNT_SCALE_ENABLED,",

@@ -23,8 +23,11 @@ import java.util.Set;
 public final class CarpetRuleClientNetwork {
     private static final CarpetRuleCatalog CATALOG = new CarpetRuleCatalog();
     private static final CarpetRuleOperationTracker OPERATIONS = new CarpetRuleOperationTracker();
+    private static final CarpetRuleMetadataRoute METADATA_ROUTE = new CarpetRuleMetadataRoute();
     private static ClientPacketListener connection;
     private static boolean helloSent;
+    private static boolean carpetHelloObserved;
+    private static int retryHelloTicks,retryHelloAttempts;
     private static boolean initialized;
     private static Map<CarpetRuleCatalog.RuleKey,String> integratedOwners=Collections.emptyMap();
     private static Map<CarpetRuleCatalog.RuleKey,List<String>> integratedSuggestions=Collections.emptyMap();
@@ -40,6 +43,8 @@ public final class CarpetRuleClientNetwork {
     private static long integratedRequestId;
     private static int integratedReadFailures;
     private static long nativeRulesVersion;
+    private static long integratedRevision;
+    private static CarpetIntegratedRules.Snapshot lastIntegratedSnapshot;
     private static final boolean NATIVE_CARPET = FabricLoader.getInstance().isModLoaded("carpet");
     private static final int MAX_RULES = 4096;
 
@@ -61,7 +66,18 @@ public final class CarpetRuleClientNetwork {
         ClientPacketListener current=client.getConnection();
         if(current!=null){
             connected(current);
-            CarpetRuleAuthority.tick(current,CATALOG);
+            boolean memoryConnection=current.getConnection()!=null
+                    &&current.getConnection().isMemoryConnection();
+            // A memory connection identifies the local host before its server object is ready.
+            // 内存连接可在集成服务器对象就绪前识别本地主机。
+            boolean localHostConnection=CarpetRuleMetadataRoute.isLocalHostConnection(
+                    server!=null,memoryConnection);
+            CarpetRuleMetadataRoute.Transition route=METADATA_ROUTE.update(localHostConnection);
+            if(route.discardRemoteAuthority)CarpetRuleAuthority.reset();
+            if(route.source==CarpetRuleMetadataRoute.Source.REMOTE){
+                CarpetRuleAuthority.tick(current,CATALOG);
+                retryMissingRemoteSnapshot(current,true);
+            }
         }
         if(!NATIVE_CARPET || server==null || current==null)return;
         connected(current);
@@ -79,6 +95,32 @@ public final class CarpetRuleClientNetwork {
         long requestId=++integratedRequestId;
         CarpetIntegratedRules.request(client,server,current,CATALOG.generation(),
                 nativeRulesVersion,requestId);
+    }
+
+    /**
+     * The full Carpet rule list is normally a one-shot handshake response.
+     * A missed/invalid snapshot cannot be recovered by reopening the screen.
+     * Only retry for a confirmed Carpet server and never poll indefinitely.
+     */
+    private static void retryMissingRemoteSnapshot(ClientPacketListener source,boolean remote){
+        if(!remote||!carpetHelloObserved||CATALOG.isReady()||retryHelloAttempts>=2)
+            return;
+        if(++retryHelloTicks<(retryHelloAttempts==0?100:200))return;
+        retryHelloTicks=0;
+        retryHelloAttempts++;
+        if(NATIVE_CARPET){
+            try{
+                Class<?> handler=Class.forName("carpet.network.ClientNetworkHandler");
+                handler.getMethod("respondHello").invoke(null);
+            }catch(ReflectiveOperationException|LinkageError ignored){
+                // The optional retry must not interfere with the native Carpet client.
+            }
+        }else{
+            try{CarpetRuleWire.hello(source);}
+            catch(RuntimeException ignored){
+                // The connection can close between the client tick and send.
+            }
+        }
     }
 
     static synchronized void acceptIntegrated(ClientPacketListener source,
@@ -102,14 +144,18 @@ public final class CarpetRuleClientNetwork {
         List<CarpetRuleCatalog.RemoteRule> incoming=snapshot.rules;
         if(incoming.size()>MAX_RULES)return;
         integratedReadFailures=0;
-        integratedOwners=new HashMap<>(snapshot.owners);
-        integratedSuggestions=Collections.unmodifiableMap(new HashMap<>(snapshot.suggestions));
-        integratedDefinitions=Collections.unmodifiableMap(new HashMap<>(snapshot.definitionDefaults));
-        integratedMultiValues=Collections.unmodifiableMap(new HashMap<>(snapshot.multiValues));
-        integratedDefaults=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.savedDefaults));
-        integratedPersistedValues=Collections.unmodifiableMap(new HashMap<>(snapshot.persistedValues));
-        integratedKnownManagers=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.knownDefaultManagers));
-        integratedDefaultsKnown=snapshot.defaultsKnown;
+        if(lastIntegratedSnapshot==null||!lastIntegratedSnapshot.sameMetadata(snapshot)){
+            lastIntegratedSnapshot=snapshot;
+            integratedRevision++;
+            integratedOwners=new HashMap<>(snapshot.owners);
+            integratedSuggestions=Collections.unmodifiableMap(new HashMap<>(snapshot.suggestions));
+            integratedDefinitions=Collections.unmodifiableMap(new HashMap<>(snapshot.definitionDefaults));
+            integratedMultiValues=Collections.unmodifiableMap(new HashMap<>(snapshot.multiValues));
+            integratedDefaults=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.savedDefaults));
+            integratedPersistedValues=Collections.unmodifiableMap(new HashMap<>(snapshot.persistedValues));
+            integratedKnownManagers=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.knownDefaultManagers));
+            integratedDefaultsKnown=snapshot.defaultsKnown;
+        }
         if(!CATALOG.isReady()) {
             CATALOG.replace(source,incoming);
             OPERATIONS.observePersistence(integratedPersistedValues,integratedKnownManagers,CATALOG.generation());
@@ -129,6 +175,8 @@ public final class CarpetRuleClientNetwork {
     public static synchronized boolean integratedSyncUnavailable(){
         return integratedReadFailures>=3 && !CATALOG.isReady();
     }
+
+    static synchronized long integratedRevision(){return integratedRevision;}
 
     /** Verified only from the running integrated server, never from remote mod lists. */
     public static synchronized String integratedOwner(CarpetRuleCatalog.RuleKey key){
@@ -304,6 +352,9 @@ public final class CarpetRuleClientNetwork {
     public static synchronized void connected(ClientPacketListener current) {
         if (current == null || current == connection) return;
         connection = current;
+        METADATA_ROUTE.reset();
+        lastIntegratedSnapshot=null;
+        integratedRevision++;
         VanillaGameRules.reset();
         integratedOwners=Collections.emptyMap();
         integratedSuggestions=Collections.emptyMap();
@@ -314,6 +365,9 @@ public final class CarpetRuleClientNetwork {
         integratedKnownManagers=Collections.emptySet();
         integratedDefaultsKnown=false;
         helloSent = false;
+        carpetHelloObserved=false;
+        retryHelloTicks=0;
+        retryHelloAttempts=0;
         integratedTicks=0;
         integratedRequestPending=false;
         integratedPendingTicks=0;
@@ -326,6 +380,9 @@ public final class CarpetRuleClientNetwork {
 
     public static synchronized void reset() {
         connection = null;
+        METADATA_ROUTE.reset();
+        lastIntegratedSnapshot=null;
+        integratedRevision++;
         VanillaGameRules.reset();
         integratedOwners=Collections.emptyMap();
         integratedSuggestions=Collections.emptyMap();
@@ -336,6 +393,9 @@ public final class CarpetRuleClientNetwork {
         integratedKnownManagers=Collections.emptySet();
         integratedDefaultsKnown=false;
         helloSent = false;
+        carpetHelloObserved=false;
+        retryHelloTicks=0;
+        retryHelloAttempts=0;
         integratedTicks=0;
         integratedRequestPending=false;
         integratedPendingTicks=0;
@@ -350,19 +410,32 @@ public final class CarpetRuleClientNetwork {
     public static void observe(Object listener, Object payload) {
         if (!(listener instanceof ClientPacketListener)) return;
         ClientPacketListener source = (ClientPacketListener) listener;
-        CompoundTag packet = CarpetRuleWire.inbound(payload);
-        if (packet == null) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.getConnection() != source) return;
-        if (mc.isSameThread()) process(source, packet);
-        else mc.execute(() -> { if (mc.getConnection() == source) process(source, packet); });
+        boolean oldHello=CarpetRuleWire.isLegacyHi(payload);
+        CompoundTag packet=CarpetRuleWire.inbound(payload);
+        if(packet==null&&!oldHello)return;
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.getConnection()!=source)return;
+        Runnable processPacket=()->{
+            if(oldHello){
+                synchronized(CarpetRuleClientNetwork.class){
+                    connected(source);
+                    carpetHelloObserved=true;
+                    if(!NATIVE_CARPET&&!helloSent)
+                        helloSent=CarpetRuleWire.hello(source);
+                }
+            }else process(source,packet);
+        };
+        if(mc.isSameThread())processPacket.run();
+        else mc.execute(()->{if(mc.getConnection()==source)processPacket.run();});
     }
 
     private static synchronized void process(ClientPacketListener source, CompoundTag packet) {
         if (Minecraft.getInstance().getConnection() != source) return;
         connected(source);
-        if (packet.contains("69") && !NATIVE_CARPET && !helloSent) {
-            helloSent = CarpetRuleWire.hello(source);
+        if(packet.contains("69")){
+            carpetHelloObserved=true;
+            if(!NATIVE_CARPET&&!helloSent)
+                helloSent=CarpetRuleWire.hello(source);
         }
         Tag reply=packet.get("clientCommand");
         if(reply instanceof CompoundTag){
@@ -408,20 +481,22 @@ public final class CarpetRuleClientNetwork {
         List<CarpetRuleCatalog.RemoteRule> parsed = new ArrayList<>(keys.size());
         for (String wireKey : keys) {
             Tag member = rules.get(wireKey);
-            if (!(member instanceof CompoundTag)) return;
+            if (!(member instanceof CompoundTag)) continue;
             CompoundTag entry = (CompoundTag)member;
             boolean explicit = entry.contains("Manager");
             String manager = explicit ? MinecraftCompat.stringOr(entry,"Manager","") : "carpet";
             String name = explicit ? MinecraftCompat.stringOr(entry,"Rule","") : wireKey;
             String value = MinecraftCompat.stringOr(entry,"Value","");
-            if (manager.isEmpty() || name.isEmpty() || !entry.contains("Value")) return;
+            if (manager.isEmpty() || name.isEmpty() || !entry.contains("Value")) continue;
             try {
                 parsed.add(new CarpetRuleCatalog.RemoteRule(
                         new CarpetRuleCatalog.RuleKey(manager,name), value, explicit));
             } catch (IllegalArgumentException ex) {
-                return;
+                // A malformed rule entry cannot invalidate unrelated entries.
+                continue;
             }
         }
+        if(parsed.isEmpty())return; // Never mark an empty/invalid packet ready.
         if(!CATALOG.isReady()){
             if(CATALOG.replace(source,parsed))nativeRulesVersion++;
         }else for(CarpetRuleCatalog.RemoteRule rule:parsed){

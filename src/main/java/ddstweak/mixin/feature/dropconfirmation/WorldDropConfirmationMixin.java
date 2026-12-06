@@ -1,6 +1,7 @@
 package ddstweak.mixin.feature.dropconfirmation;
 
 import ddstweak.feature.dropconfirmation.DropConfirmationGuard;
+import ddstweak.feature.silentautoeat.SilentAutoEat;
 import net.minecraft.client.player.LocalPlayer;
 //#if MC >= 260300
 //$$ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -24,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //$$ public abstract class WorldDropConfirmationMixin {
 //$$     @Inject(method="dropItem",at=@At("HEAD"),cancellable=true)
 //$$     private void ddstweak$confirmWorldDrop(LocalPlayer player,boolean entireStack,CallbackInfo ci){
-//$$         if(DropConfirmationGuard.shouldCancel(player,entireStack))ci.cancel();
+//$$         if(SilentAutoEat.onExplicitDrop(player)||DropConfirmationGuard.shouldCancel(player,entireStack))ci.cancel();
 //$$     }
 //$$ }
 //#else
@@ -39,7 +40,8 @@ public abstract class WorldDropConfirmationMixin {
             CallbackInfoReturnable<Boolean> cir
             //#endif
     ){
-        if(DropConfirmationGuard.shouldCancel((LocalPlayer)(Object)this,entireStack)){
+        if(SilentAutoEat.onExplicitDrop((LocalPlayer)(Object)this)
+                ||DropConfirmationGuard.shouldCancel((LocalPlayer)(Object)this,entireStack)){
             //#if MC < 11500
             //$$ cir.setReturnValue(null);
             //#else

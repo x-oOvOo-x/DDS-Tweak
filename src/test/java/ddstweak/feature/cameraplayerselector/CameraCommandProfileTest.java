@@ -14,6 +14,43 @@ final class CameraCommandProfileTest {
         assertEquals("tp Steve",profile.renderPlayer(CameraCommandProfile.Action.PLAYER_DIRECT_TP,"Steve"));
     }
 
+    @Test void ordinaryAndCrossServerTemplatesRemainIndependent(){
+        CameraCommandProfile p=new CameraCommandProfile();
+        CameraCommandProfile.Action direct=CameraCommandProfile.Action.PLAYER_DIRECT_TP;
+        CameraCommandProfile.Action cross=CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP;
+        assertEquals("tp Steve",p.renderPlayer(direct,"Steve"));
+        assertEquals("xtp Steve",p.renderPlayer(cross,"Steve"));
+        assertTrue(p.playerActionAvailable(direct,false));
+        assertFalse(p.playerActionAvailable(cross,false));
+        assertTrue(p.playerActionAvailable(cross,true));
+        p.set(cross,"!!tp {player}");
+        assertTrue(p.playerActionAvailable(cross,false));
+        assertEquals("!!tp Steve",p.renderPlayer(cross,"Steve"));
+        assertEquals("tp Steve",p.copy().renderPlayer(direct,"Steve"));
+        p.set(direct,"/ctp {player}");
+        assertEquals("ctp Steve",p.renderPlayer(direct,"Steve"));
+        p.set(cross,"");
+        assertNull(p.renderPlayer(cross,"Steve"));
+        assertNotNull(CameraCommandProfile.validate(direct,"auto"));
+        assertNotNull(CameraCommandProfile.validate(cross,"/xtp {dimension}"));
+    }
+
+    @Test void eachAvatarGestureDispatchesAtMostOneAction(){
+        for(boolean left:new boolean[]{false,true})
+            for(boolean right:new boolean[]{false,true})
+                for(boolean shift:new boolean[]{false,true})
+                    for(boolean alt:new boolean[]{false,true})
+                        for(boolean ctrl:new boolean[]{false,true}){
+                            CameraCommandProfile.Action expected=null;
+                            if(!shift&&left!=right&&!(alt&&ctrl)){
+                                if(right&&!alt&&!ctrl)expected=CameraCommandProfile.Action.PLAYER_FOLLOW;
+                                if(left)expected=alt?CameraCommandProfile.Action.PLAYER_DIRECT_TP:
+                                        ctrl?CameraCommandProfile.Action.PLAYER_CROSS_SERVER_TP:CameraCommandProfile.Action.PLAYER_TP;
+                            }
+                            assertEquals(expected,CameraCommandProfile.playerAction(left,right,shift,alt,ctrl));
+                        }
+    }
+
     @Test void invalidOrMissingVariablesCannotExecute(){
         CameraCommandProfile profile=new CameraCommandProfile();
         assertNotNull(CameraCommandProfile.validate(CameraCommandProfile.Action.PLAYER_TP,"/tp Steve"));

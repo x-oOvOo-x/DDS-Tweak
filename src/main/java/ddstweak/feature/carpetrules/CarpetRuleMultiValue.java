@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /** Declarative comma-combination editor; never assumes suggestions imply multi-select. */
@@ -44,6 +45,15 @@ public final class CarpetRuleMultiValue {
     public List<String> options(){return options;}
     public String empty(){return empty;}
     public String all(){return all;}
+
+    @Override public boolean equals(Object other){
+        if(this==other)return true;
+        if(!(other instanceof CarpetRuleMultiValue))return false;
+        CarpetRuleMultiValue that=(CarpetRuleMultiValue)other;
+        return options.equals(that.options)&&empty.equals(that.empty)&&all.equals(that.all);
+    }
+
+    @Override public int hashCode(){return Objects.hash(options,empty,all);}
 
     /** Returns null for invalid current values instead of silently replacing them. */
     public Set<String> parse(String value){

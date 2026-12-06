@@ -16,14 +16,29 @@ final class VersionFeatureBoundaryContractTest {
                 Files.readString(Path.of("config/version-capability-boundaries.json"))
         ).getAsJsonObject().getAsJsonArray("features");
         check(features, "blockSoundTracker", "Visual", "blockSoundTracker",
-                "ddstweak/feature/blocksoundtracker/", "ddstweak/mixin/feature/blocksoundtracker/");
+                "ddstweak/feature/blocksoundtracker/", "ddstweak/mixin/feature/blocksoundtracker/", null);
+        check(features, "netherPortalSideRendering", "Visual", "netherPortalSideRendering",
+                "ddstweak/feature/portals/", "ddstweak/mixin/feature/portals/",
+                "feature.portals.NetherPortalSideCullingMixin");
+        check(features, "endPortalSideRendering", "Visual", "endPortalSideRendering",
+                "ddstweak/feature/portals/", "ddstweak/mixin/feature/portals/",
+                "feature.portals.EndPortalSideRenderingMixin");
         check(features, "shulkerRestock", "Tweaks", "shulkerRestockEnabled",
-                "ddstweak/feature/shulkerrestock/", null);
+                "ddstweak/feature/shulkerrestock/", null, null);
         check(features, "tabFakePlayersLast", "Visual", "tabFakePlayersLast",
-                "ddstweak/feature/tabgroups/", "ddstweak/mixin/feature/tabgroups/");
+                "ddstweak/feature/tabgroups/", "ddstweak/mixin/feature/tabgroups/", null);
+        check(features, "cameraPlayerSelector", "Tweaks", "cameraPlayerSelector",
+                "ddstweak/feature/cameraplayerselector/", null, null);
+        check(features, "litematicaReplacePreserveState", "Tweaks", "litematicaReplacePreserveState",
+                "ddstweak/feature/litematicareplace/", "ddstweak/mixin/integration/litematica/", null);
         String build = Files.readString(Path.of("common.gradle"));
         assertTrue(build.contains("unavailableJavaPrefixes.each"), "Exclude unavailable source classes");
         assertTrue(build.contains("feature.mixins"), "Exclude unavailable Mixin registrations");
+        String rootBuild = Files.readString(Path.of("build.gradle"));
+        assertTrue(rootBuild.contains("feature.configKeys"), "Check every config key in a multi-option feature boundary");
+        assertTrue(rootBuild.contains("mismatchedConfigKeys"), "Verify every config key individually in final JARs");
+        assertTrue(rootBuild.contains("feature.artifactStringChecks"), "Verify hotkey, GUI and initializer references in final JARs");
+        assertTrue(rootBuild.contains("mismatchedStrings"), "Verify each artifact reference is present only on supported targets");
         assertFalse(build.contains("if (mcVersion < 1_21_11) unavailable.add('feature.blocksoundtracker"),
                 "Sound tracker should use the canonical boundary table, not a parallel condition");
     }
@@ -90,7 +105,7 @@ final class VersionFeatureBoundaryContractTest {
     }
 
     private static void check(JsonArray features, String id, String owner, String key,
-                              String implementation, String mixinPackage) {
+                              String implementation, String mixinPackage, String expectedMixin) {
         JsonObject found = null;
         for (var feature : features) {
             JsonObject value = feature.getAsJsonObject();
@@ -100,17 +115,62 @@ final class VersionFeatureBoundaryContractTest {
             }
         }
         assertNotNull(found, "Missing feature boundary " + id);
-        int minCode = "shulkerRestock".equals(id) ? 11404 : 12111;
-        String minVersion = "shulkerRestock".equals(id) ? "1.14.4" : "1.21.11";
+        boolean portal = id.equals("netherPortalSideRendering") || id.equals("endPortalSideRendering");
+        boolean camera = id.equals("cameraPlayerSelector");
+        int minCode = camera ? 11601 : "shulkerRestock".equals(id) || portal ? 11404 : 12111;
+        String minVersion = camera ? "1.16.1" : "shulkerRestock".equals(id) || portal ? "1.14.4" : "1.21.11";
         assertEquals(minCode, found.get("minMcVersionCode").getAsInt(), id);
         assertEquals(minVersion, found.get("minMinecraft").getAsString(), id);
         assertEquals(owner, found.get("configOwner").getAsString(), id);
         assertEquals(key, found.get("configKey").getAsString(), id);
+        if (camera) assertEquals("[\"cameraPlayerSelector\",\"cameraShowPlayerNames\"]", found.getAsJsonArray("configKeys").toString());
         String javaPrefixes = found.getAsJsonArray("javaPrefixes").toString();
         assertTrue(javaPrefixes.contains(implementation), id);
         if (mixinPackage != null) assertTrue(javaPrefixes.contains(mixinPackage), id);
+        if (expectedMixin != null) {
+            JsonArray mixins = found.getAsJsonArray("mixins");
+            assertEquals(1, mixins.size(), id);
+            assertEquals(expectedMixin, mixins.get(0).getAsString(), id);
+        }
         if (id.equals("blockSoundTracker"))
             assertTrue(found.getAsJsonArray("mixins").toString()
                     .contains("feature.blocksoundtracker.ClientLevelEventMixin"), id);
+    }
+
+
+    @Test void cameraSelectorConfigHotkeyAndGuiShareTheCdaCapabilityBoundary() throws Exception {
+        String configs = Files.readString(Path.of("src/main/java/ddstweak/config/Configs.java"));
+        String hotkeys = Files.readString(Path.of("src/main/java/ddstweak/config/Hotkeys.java"));
+        String entry = Files.readString(Path.of("src/main/java/ddstweak/DDSTweak.java"));
+        String screen = Files.readString(Path.of("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java"));
+        // Ignore checkout line endings and indentation, not version boundaries.
+        configs = normalizedLines(configs);
+        hotkeys = normalizedLines(hotkeys);
+        entry = normalizedLines(entry);
+        screen = normalizedLines(screen);
+        String boundary = "//#if MC >= 11601";
+
+        assertTrue(configs.contains(boundary + "\npublic static final ConfigBoolean CAMERA_PLAYER_SELECTOR="));
+        assertTrue(configs.contains("CAMERA_PLAYER_SELECTOR,CAMERA_SHOW_PLAYER_NAMES,\n//#endif"));
+        assertTrue(hotkeys.contains(boundary + "\npublic static final ConfigHotkey CAMERA_PLAYER_SELECTOR="));
+        assertTrue(hotkeys.contains(boundary + "\nCAMERA_PLAYER_SELECTOR,\n//#endif"));
+        assertTrue(entry.contains(boundary + "\nimport ddstweak.feature.cameraplayerselector.CameraPlayerSelectorFeature;\n//#endif"));
+        assertTrue(entry.contains(boundary + "\nCameraPlayerSelectorFeature.initialize();\n//#endif"));
+        assertTrue(screen.contains(boundary + "\nc.add(Configs.Tweaks.CAMERA_PLAYER_SELECTOR);"));
+        assertTrue(screen.contains(boundary + "\ngroup(parents,Configs.Tweaks.CAMERA_PLAYER_SELECTOR,Hotkeys.CAMERA_PLAYER_SELECTOR,Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES);\n//#endif"));
+
+        JsonObject camera = null;
+        JsonArray features = JsonParser.parseString(Files.readString(Path.of("config/version-capability-boundaries.json")))
+                .getAsJsonObject().getAsJsonArray("features");
+        for (var value : features) {
+            JsonObject feature = value.getAsJsonObject();
+            if ("cameraPlayerSelector".equals(feature.get("id").getAsString())) camera = feature;
+        }
+        assertNotNull(camera);
+        assertEquals(3, camera.getAsJsonArray("artifactStringChecks").size());
+    }
+
+    private static String normalizedLines(String source) {
+        return String.join("\n", source.lines().map(String::strip).toList());
     }
 }

@@ -19,6 +19,10 @@ import net.minecraft.util.debug.DebugValueAccess;
 //#elseif MC >= 11600
 //$$ import com.mojang.blaze3d.vertex.PoseStack;
 //$$ import net.minecraft.client.renderer.MultiBufferSource;
+//#if MC >= 12109
+//$$ import net.minecraft.client.renderer.culling.Frustum;
+//$$ import net.minecraft.util.debug.DebugValueAccess;
+//#endif
 //#if MC >= 11904
 //$$ import com.mojang.blaze3d.vertex.VertexConsumer;
 //$$ import net.minecraft.client.renderer.RenderType;
@@ -72,7 +76,11 @@ public abstract class ChunkBorderRendererMixin {
     }
     //#elseif MC >= 11600
     //$$ @Inject(method="render",at=@At("TAIL"))
-    //$$ private void ddstweak$chunkCenter(PoseStack pose,MultiBufferSource buffers,double camX,double camY,double camZ,CallbackInfo ci){
+    //$$ private void ddstweak$chunkCenter(PoseStack pose,MultiBufferSource buffers,double camX,double camY,double camZ,
+    //#if MC >= 12109
+    //$$         DebugValueAccess debugValues,Frustum frustum,
+    //#endif
+    //$$         CallbackInfo ci){
     //$$     if(!ChunkCenterIndicatorFeature.enabled())return;
     //$$     Entity entity=minecraft.gameRenderer.getMainCamera().getEntity();
     //$$     if(entity==null)return;

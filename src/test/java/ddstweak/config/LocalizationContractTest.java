@@ -82,4 +82,29 @@ final class LocalizationContractTest {
         }
         assertTrue(canonical >= 80, "Configuration translations must not disappear");
     }
+    @Test void minihudFreeCameraUsesSoulOutOfBodyLabel() throws Exception {
+        JsonObject cn = load("zh_cn");
+        JsonObject tw = load("zh_tw");
+        assertEquals("灵魂出窍信标显示兼容",
+                cn.get("dds-tweak.config.visual.prettyName.miniHudFreeCameraBeaconFix").getAsString());
+        assertEquals("靈魂出竅信標顯示相容",
+                tw.get("dds-tweak.config.visual.prettyName.miniHudFreeCameraBeaconFix").getAsString());
+    }
+
+    @Test void minihudBeaconSettingsHaveLegacyMaLiLibLookupAliases() throws Exception {
+        for (String localeName : new String[]{"en_us", "zh_cn", "zh_tw"}) {
+            JsonObject locale = load(localeName);
+            for (String name : new String[]{"miniHudCdaBeaconRange", "miniHudFreeCameraBeaconFix"}) {
+                for (String part : new String[]{"prettyName", "comment"}) {
+                    String base = "dds-tweak.config.visual." + part + ".";
+                    String canonical = base + name;
+                    String legacy = base + name.toLowerCase(Locale.ROOT);
+                    assertTrue(locale.has(canonical), localeName + " " + canonical);
+                    assertTrue(locale.has(legacy), localeName + " " + legacy);
+                    assertEquals(locale.get(canonical), locale.get(legacy), localeName + " " + legacy);
+                }
+            }
+        }
+    }
+
 }

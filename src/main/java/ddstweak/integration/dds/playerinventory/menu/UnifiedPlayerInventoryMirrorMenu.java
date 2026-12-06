@@ -12,6 +12,8 @@ import ddstweak.platform.minecraft.MinecraftCompat;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.*;
@@ -67,17 +69,17 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
     //$$ private static String shieldIcon(){return "item/empty_armor_slot_shield";}
     //#endif
     private static MenuType<?> menuType(PlayerInventoryContext context){if(PlayerInventoryLayouts.isGcaController(context))return MenuType.GENERIC_9x3;if(PlayerInventoryLayouts.isInventory(context)||PlayerInventoryLayouts.isGcaEnder(context))return MenuType.GENERIC_9x6;int rows=PlayerInventoryLayouts.enderRows(context);if(rows==3)return MenuType.GENERIC_9x3;if(rows==6)return MenuType.GENERIC_9x6;throw new IllegalArgumentException("Unsupported layout");}
-    private void addEquipment(Container c){addSlot(new EquipmentClientSlot(c,0,8,8,true,helmetIcon()));addSlot(new EquipmentClientSlot(c,1,8,26,true,chestplateIcon()));addSlot(new EquipmentClientSlot(c,2,8,44,true,leggingsIcon()));addSlot(new EquipmentClientSlot(c,3,8,62,true,bootsIcon()));addSlot(new EquipmentClientSlot(c,4,77,62,false,shieldIcon()));}
+    private void addEquipment(Container c){addSlot(new EquipmentClientSlot(c,0,8,8,EquipmentSlot.HEAD,helmetIcon()));addSlot(new EquipmentClientSlot(c,1,8,26,EquipmentSlot.CHEST,chestplateIcon()));addSlot(new EquipmentClientSlot(c,2,8,44,EquipmentSlot.LEGS,leggingsIcon()));addSlot(new EquipmentClientSlot(c,3,8,62,EquipmentSlot.FEET,bootsIcon()));addSlot(new EquipmentClientSlot(c,4,77,62,EquipmentSlot.OFFHAND,shieldIcon()));}
     private void addInventory(Container main,Container hotbar,Inventory viewer){for(int r=0;r<3;r++)for(int c=0;c<9;c++)addSlot(new Slot(main,c+r*9,8+c*18,84+r*18));for(int c=0;c<9;c++)addSlot(new Slot(hotbar,c,8+c*18,142));addViewer(viewer,184,242);}
     private void addGcaInventory(SimpleContainer target,Inventory viewer){
         Container controls=new MappedContainer(target,GCA_CONTROL_MAPPING),equipment=new MappedContainer(target,GCA_EQUIPMENT_MAPPING),
                 main=new MappedContainer(target,GCA_MAIN_MAPPING),hotbar=new MappedContainer(target,GCA_HOTBAR_MAPPING);
         addSlot(hidden(controls,0));
-        addSlot(new EquipmentClientSlot(equipment,0,8,8,false,helmetIcon()));
-        addSlot(new EquipmentClientSlot(equipment,1,8,26,false,chestplateIcon()));
-        addSlot(new EquipmentClientSlot(equipment,2,8,44,false,leggingsIcon()));
-        addSlot(new EquipmentClientSlot(equipment,3,8,62,false,bootsIcon()));
-        addSlot(hidden(controls,1));addSlot(hidden(controls,2));addSlot(new EquipmentClientSlot(equipment,4,77,62,false,shieldIcon()));
+        addSlot(new EquipmentClientSlot(equipment,0,8,8,EquipmentSlot.HEAD,helmetIcon()));
+        addSlot(new EquipmentClientSlot(equipment,1,8,26,EquipmentSlot.CHEST,chestplateIcon()));
+        addSlot(new EquipmentClientSlot(equipment,2,8,44,EquipmentSlot.LEGS,leggingsIcon()));
+        addSlot(new EquipmentClientSlot(equipment,3,8,62,EquipmentSlot.FEET,bootsIcon()));
+        addSlot(hidden(controls,1));addSlot(hidden(controls,2));addSlot(new EquipmentClientSlot(equipment,4,77,62,EquipmentSlot.OFFHAND,shieldIcon()));
         for(int i=3;i<GCA_CONTROL_MAPPING.length;i++)addSlot(hidden(controls,i));
         // Keep fake main and fake hotbar as distinct Container identities. ItemScroller
         // discovers an inventory range by Slot.container identity; sharing one 36-slot
@@ -94,11 +96,11 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
         // Org main/hotbar distinct just like the fixed GCA layout, while retaining menu ids.
         for(int i=0;i<9;i++)addSlot(new Slot(hotbar,i,8+i*18,142));
         for(int i=0;i<27;i++){int r=i/9,col=i%9;addSlot(new Slot(main,i,8+col*18,84+r*18));}
-        addSlot(new EquipmentClientSlot(equipment,0,8,8,false,helmetIcon()));
-        addSlot(new EquipmentClientSlot(equipment,1,8,26,false,chestplateIcon()));
-        addSlot(new EquipmentClientSlot(equipment,2,8,44,false,leggingsIcon()));
-        addSlot(new EquipmentClientSlot(equipment,3,8,62,false,bootsIcon()));
-        addSlot(new EquipmentClientSlot(equipment,4,77,62,false,shieldIcon()));
+        addSlot(new EquipmentClientSlot(equipment,0,8,8,EquipmentSlot.HEAD,helmetIcon()));
+        addSlot(new EquipmentClientSlot(equipment,1,8,26,EquipmentSlot.CHEST,chestplateIcon()));
+        addSlot(new EquipmentClientSlot(equipment,2,8,44,EquipmentSlot.LEGS,leggingsIcon()));
+        addSlot(new EquipmentClientSlot(equipment,3,8,62,EquipmentSlot.FEET,bootsIcon()));
+        addSlot(new EquipmentClientSlot(equipment,4,77,62,EquipmentSlot.OFFHAND,shieldIcon()));
         addSlot(hidden(equipment,5));addSlot(hidden(equipment,6));
         for(int i=0;i<ORG_DISABLED_MAPPING.length;i++)addSlot(hidden(disabled,i));
         addViewer(viewer,184,242);
@@ -228,15 +230,24 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
         //#endif
         @Override public void setChanged(){delegate.setChanged();}@Override public boolean stillValid(Player player){return true;}@Override public boolean canPlaceItem(int slot,ItemStack stack){return delegate.canPlaceItem(mapping[slot],stack);}@Override public void clearContent(){for(int i:mapping)delegate.setItem(i,ItemStack.EMPTY);delegate.setChanged();}}
     private static final class EquipmentClientSlot extends Slot{
-        private final boolean limitOne;
+        private final EquipmentSlot equipmentSlot;
         //#if MC >= 11500
         private final Identifier emptyIcon;
-        EquipmentClientSlot(Container c,int index,int x,int y,boolean limitOne,Identifier emptyIcon){super(c,index,x,y);this.limitOne=limitOne;this.emptyIcon=emptyIcon;}
+        EquipmentClientSlot(Container c,int index,int x,int y,EquipmentSlot equipmentSlot,Identifier emptyIcon){
+            super(c,index,x,y);this.equipmentSlot=equipmentSlot;this.emptyIcon=emptyIcon;
+        }
         //#else
         //$$ private final String emptyIcon;
-        //$$ EquipmentClientSlot(Container c,int index,int x,int y,boolean limitOne,String emptyIcon){super(c,index,x,y);this.limitOne=limitOne;this.emptyIcon=emptyIcon;}
+        //$$ EquipmentClientSlot(Container c,int index,int x,int y,EquipmentSlot equipmentSlot,String emptyIcon){
+        //$$     super(c,index,x,y);this.equipmentSlot=equipmentSlot;this.emptyIcon=emptyIcon;
+        //$$ }
         //#endif
-        @Override public int getMaxStackSize(){return limitOne?1:super.getMaxStackSize();}
+        @Override public boolean mayPlace(ItemStack stack){
+            if(stack.isEmpty())return false;
+            return equipmentSlot==EquipmentSlot.OFFHAND
+                    ||MinecraftCompat.equipmentSlotForItem(stack,Minecraft.getInstance().player)==equipmentSlot;
+        }
+        @Override public int getMaxStackSize(){return equipmentSlot==EquipmentSlot.OFFHAND?super.getMaxStackSize():1;}
         //#if MC >= 12104
         @Override public Identifier getNoItemIcon(){return emptyIcon;}
         //#elseif MC >= 11500

@@ -214,11 +214,10 @@ final class CarpetRuleManagerInputHandler {
 
     boolean scroll(double x,double y,double amount){
         if(amount==0)return false;
-        if(owner.defaultMenuRule!=null){owner.defaultMenuRule=null;return true;}
         if(owner.choiceRule!=null&&owner.inside(x,y,owner.choiceX,owner.choiceY,owner.choiceWidth,
-                CarpetRuleChoiceMenu.height(CarpetRuleClientNetwork.suggestions(owner.choiceRule).size(),
+                CarpetRuleChoiceMenu.height(owner.ruleSuggestions(owner.choiceRule).size(),
                         owner.choiceVisibleRows))){
-            int size=CarpetRuleClientNetwork.suggestions(owner.choiceRule).size();
+            int size=owner.ruleSuggestions(owner.choiceRule).size();
             owner.choiceOffset=CarpetRuleChoiceMenu.clampOffset(
                     owner.choiceOffset+(amount<0?1:-1),size,owner.choiceVisibleRows);
             return true;
@@ -276,7 +275,6 @@ final class CarpetRuleManagerInputHandler {
         if(owner.inlineNumberKey!=null&&confirm){owner.finishInlineNumber(true);return true;}
         if(owner.inlineNumberKey!=null&&escape){owner.finishInlineNumber(false);return true;}
         if(!escape)return false;
-        if(owner.defaultMenuRule!=null){owner.defaultMenuRule=null;return true;}
         if(owner.choiceRule!=null){owner.choiceRule=null;return true;}
         if(owner.searchOpen){owner.toggleSearch();return true;}
         if(owner.sidebarOverlay){owner.sidebarOverlay=false;return true;}

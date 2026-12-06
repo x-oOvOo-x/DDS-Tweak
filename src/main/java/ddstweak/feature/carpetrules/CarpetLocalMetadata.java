@@ -87,11 +87,22 @@ public final class CarpetLocalMetadata {
                     java.util.List<String> categories=new java.util.ArrayList<>();
                     if(tags instanceof Collection)
                         for(Object tag:(Collection<?>)tags)if(tag instanceof String)categories.add((String)tag);
-                    out.put(new CarpetRuleCatalog.RuleKey(managerId,name),
-                            new CarpetRuleMetadata.Description(
-                                    CarpetRuleTranslations.name(translations,managerId,name),
-                                    CarpetRuleTranslations.description(translations,managerId,name),
-                                    categories,"client-carpet"));
+                    CarpetRuleCatalog.RuleKey key=new CarpetRuleCatalog.RuleKey(managerId,name);
+                    out.put(key,new CarpetRuleMetadata.Description(
+                            CarpetRuleTranslations.name(translations,managerId,name),
+                            CarpetRuleTranslations.description(translations,managerId,name),
+                            categories,"client-carpet"));
+                    // Read the real Carpet rule API, including package-private
+                    // addon implementations. Only the integrated UI may use hints.
+                    try{
+                        Object options=ruleProperty(rule,"suggestions");
+                        if(!(options instanceof Collection)||((Collection<?>)options).isEmpty())
+                            options=ruleProperty(rule,"options");
+                        if(options instanceof Collection)
+                            out.putSuggestions(key,(Collection<?>)options);
+                    }catch(ReflectiveOperationException ignored){
+                        // Some custom rule implementations expose no choices.
+                    }
                 }catch(ReflectiveOperationException|IllegalArgumentException|ClassCastException ignored){
                     // One incompatible Carpet rule must not hide other metadata.
                 }

@@ -87,6 +87,9 @@ final class CameraCommandProfileStore {
             JsonElement value=json.get(action.key);
             if(value!=null&&value.isJsonPrimitive()) {
                 String template=value.getAsString();
+                // Convert only the old AUTO sentinel; preserve explicit overrides and disables.
+                if(action==CameraCommandProfile.Action.PLAYER_DIRECT_TP&&"auto".equals(template.trim()))
+                    template=action.defaultTemplate;
                 if(CameraCommandProfile.validate(action,template)==null) profile.set(action,template);
             }
         }

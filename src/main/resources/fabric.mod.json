@@ -3,6 +3,9 @@
   "id": "dds-tweak",
   "version": "${version}",
   "name": "DDS Tweak",
+  "custom": {
+    "dds-tweak:build_revision": "${build_revision}"
+  },
   "description": "Client-side tweaks and the optional companion UI for Carpet DDS Addition.",
   "authors": [
     "_xoO_Oox_"

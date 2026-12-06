@@ -66,6 +66,7 @@ public final class DdsTweakConfigPaths {
                 // The original remains available through the manual import picker.
             }
         }
+        formatConfigFile(target);
         return target;
     }
 
@@ -77,7 +78,10 @@ public final class DdsTweakConfigPaths {
     static synchronized Path migrateExportDirectory(Path configRoot) {
         Path legacy = configRoot.resolve("dds-tweak-carpet-exports");
         Path target = configRoot.resolve(DIRECTORY).resolve("carpet-exports");
-        if (!Files.exists(legacy)) return target;
+        if (!Files.exists(legacy)) {
+            formatExportDirectory(target);
+            return target;
+        }
         if (!Files.isDirectory(legacy) || Files.isSymbolicLink(legacy))
             throw new IllegalStateException("Invalid legacy DT exports directory: " + legacy);
         if (Files.isSymbolicLink(target))
@@ -85,6 +89,7 @@ public final class DdsTweakConfigPaths {
         if (Files.exists(target)) {
             if (!Files.isDirectory(target))
                 throw new IllegalStateException("Invalid DT exports directory: " + target);
+            formatExportDirectory(target);
             return target; // New directory wins; do not restore exports that the user deleted.
         }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(legacy, "*.json")) {
@@ -95,6 +100,7 @@ public final class DdsTweakConfigPaths {
                     if (Files.isSymbolicLink(file) || !Files.isRegularFile(file)) continue;
                     copyIfAbsent(file, staged.resolve(file.getFileName()));
                 }
+                formatExportDirectory(staged);
                 try {
                     Files.move(staged, target); // Publish only after every export is copied.
                 } catch (FileAlreadyExistsException ignored) {
@@ -108,10 +114,35 @@ public final class DdsTweakConfigPaths {
                     Files.deleteIfExists(staged);
                 }
             }
+            formatExportDirectory(target);
             return target;
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot migrate DT exports from " + legacy
                     + " to " + target + "; legacy files preserved", failure);
+        }
+    }
+
+    private static void formatExportDirectory(Path directory) {
+        if (!Files.isDirectory(directory) || Files.isSymbolicLink(directory)) return;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path file : files) {
+                if (Files.isSymbolicLink(file) || !Files.isRegularFile(file)) continue;
+                try {
+                    DdsTweakJsonFiles.formatObjectFile(file, false);
+                } catch (IOException ignored) {
+                    // Export formatting is cosmetic; keep the original file usable.
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // A read-only or unavailable export folder must not block the rule UI.
+        }
+    }
+
+    private static void formatConfigFile(Path file) {
+        try {
+            DdsTweakJsonFiles.formatObjectFile(file, true);
+        } catch (IOException ignored) {
+            // Formatting is best-effort; valid settings remain readable if the disk is read-only.
         }
     }
 
@@ -122,6 +153,7 @@ public final class DdsTweakConfigPaths {
         try {
             if (Files.exists(destination)) {
                 requireJsonObject(destination);
+                formatConfigFile(destination);
                 return destination;
             }
             if (!Files.exists(legacy)) return destination;
@@ -134,6 +166,7 @@ public final class DdsTweakConfigPaths {
             // Camera stores may already have a last-known-good backup.
             copyIfAbsent(configRoot.resolve(oldName + ".bak"),
                     destination.resolveSibling(newName + ".bak"));
+            formatConfigFile(destination);
             return destination;
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot migrate DT config from " + legacy

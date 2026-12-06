@@ -88,18 +88,23 @@ final class CarpetRuleSdfIconContractTest {
         assertTrue(renderer.contains("private static int cornerCoverage(float radius,"));
         String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
         assertTrue(style.contains("if(selected)selectedAccent(g,left,top,right,height,radius,SELECTION_BACKING_SHIFT)"));
-        assertTrue(style.contains("GuiIconRenderer.VANILLA_SEARCH"));
-        assertTrue(style.contains("LEGACY_SEARCH.render(false,false)"));
+        assertTrue(style.contains("MaLiLibIcons.SEARCH"));
+        assertTrue(style.contains("ScreenRenderCompat.blit(g,icon.getTexture(),iconX,iconY,"));
     }
 
-    @Test void searchAndPlanEditUseOriginalIconsAcrossVersionBoundaries() throws Exception {
+    @Test void searchAndPlanEditUseMaLiLibAtlasAcrossVersionBoundaries() throws Exception {
         String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
-        assertTrue(style.contains("LEGACY_SEARCH.render(false,false)"));
-        assertTrue(style.contains("GuiIconRenderer.VANILLA_SEARCH"));
-        assertTrue(style.contains("new WidgetIcon(0,0,MaLiLibIcons.SEARCH)"));
-        assertTrue(style.contains("LEGACY_SEARCH.setPosition("));
-        assertTrue(style.contains("import fi.dy.masa.malilib.gui.widgets.WidgetIcon"));
-        assertFalse(style.contains("ScreenRenderCompat.blit(g,MaLiLibIcons.SEARCH.getTexture()"));
+        // MaLiLib uses one 12x12 SEARCH entry on its 256x256 gui_widgets atlas.
+        // All three Carpet screens call this shared renderer.
+        assertTrue(style.contains("import fi.dy.masa.malilib.gui.MaLiLibIcons;"));
+        assertTrue(style.contains("MaLiLibIcons icon=MaLiLibIcons.SEARCH;"));
+        assertTrue(style.contains("iconX=x+(size-icon.getWidth())/2"));
+        assertTrue(style.contains("iconY=y+(size-icon.getHeight())/2"));
+        assertTrue(style.contains("ScreenRenderCompat.blit(g,icon.getTexture(),iconX,iconY,"));
+        assertTrue(style.contains("icon.getU(),icon.getV(),icon.getWidth(),icon.getHeight(),256,256)"));
+        assertFalse(style.contains("LEGACY_SEARCH"));
+        assertFalse(style.contains("GuiIconRenderer.VANILLA_SEARCH"));
+        assertFalse(style.contains("ScreenRenderCompat.fill(g,sx+3,sy+1,"));
         assertTrue(style.contains("expanded?0xBB28553F:0x994B535A"));
         assertFalse(style.contains("textures/gui/recipe_book.png"));
         assertFalse(style.contains("expanded?0xFFF0F6F1"));
@@ -107,7 +112,14 @@ final class CarpetRuleSdfIconContractTest {
         assertFalse(style.contains("EDIT_GLYPH"));
         assertFalse(style.contains("drawMask("));
 
+        for(String screen:new String[]{"CarpetRuleManagerRenderer.java",
+                "CarpetRulePresetScreen.java","CarpetRuleHistoryScreen.java"}){
+            String path="src/main/java/ddstweak/feature/carpetrules/"+screen;
+            assertTrue(read(path).contains("CarpetRuleUiStyle.searchIcon("),path);
+        }
+
         String renderer=read("src/main/java/ddstweak/gui/GuiIconRenderer.java");
+        assertFalse(renderer.contains("VANILLA_SEARCH"));
         assertTrue(renderer.contains("ScreenRenderCompat.blitTintedResource(graphics,\"dds-tweak\""));
         assertTrue(renderer.contains("textures/gui/sprites/carpet/"));
         assertTrue(renderer.contains("64,64,tint"));
@@ -147,9 +159,9 @@ final class CarpetRuleSdfIconContractTest {
         }
         String renderer=read("src/main/java/ddstweak/gui/GuiIconRenderer.java");
         assertTrue(renderer.contains("Identifier.fromNamespaceAndPath(namespace,path)"));
-        assertTrue(renderer.contains("VANILLA_SEARCH = \"icon/search\""));
-        assertTrue(renderer.contains("String namespace=VANILLA_SEARCH.equals(icon)?\"minecraft\":\"dds-tweak\""));
-        assertTrue(renderer.contains("String path=VANILLA_SEARCH.equals(icon)?icon:\"carpet/\"+icon"));
+        assertFalse(renderer.contains("VANILLA_SEARCH"));
+        assertTrue(renderer.contains("String namespace=\"dds-tweak\""));
+        assertTrue(renderer.contains("String path=\"carpet/\"+icon"));
         assertTrue(renderer.contains("graphics.blitSprite(RenderPipelines.GUI_TEXTURED,sprite,x,y,width,height,tint)"));
         assertTrue(renderer.contains("graphics.blitSprite(sprite,x,y,width,height)"));
         assertTrue(renderer.contains("//#if MC >= 12002"));

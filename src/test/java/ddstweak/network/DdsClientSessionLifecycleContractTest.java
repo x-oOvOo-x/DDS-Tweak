@@ -17,10 +17,9 @@ final class DdsClientSessionLifecycleContractTest {
         assertTrue(network.contains("STATE.resetProtocolState();STATE.bindConnection(connection)"));
     }
 
-    @Test void payloadDispatchKeepsHelloUnknownAndStaleConnectionShareable() throws IOException {
+    @Test void payloadDispatchKeepsUnknownAndStaleConnectionUnclaimed() throws IOException {
         String network=read("ddstweak/network/DdsClientNetwork.java");
         assertTrue(network.contains("if(c==null||source!=c||STATE.connection()!=c)return false;"));
-        assertTrue(network.contains("if(DdsProtocol.HELLO_S2C.equals(id)){handleHello(c,payload.data());return false;}"));
         assertTrue(network.contains("if(handler==null)return false;"));
         assertTrue(network.contains("ordered.accept(c,payload.data());return true;"));
         assertTrue(network.contains("handler.accept(payload.data())"));

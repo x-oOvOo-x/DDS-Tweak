@@ -32,10 +32,14 @@ public final class ItemPickerConfigBindings {
                 "dds-tweak.config.visual.prettyName.betterSnowCoverageBlacklist");
         register(Configs.Visual.BETTER_SNOW_COVERAGE_WHITELIST, ItemPickerKind.BLOCK,
                 "dds-tweak.config.visual.prettyName.betterSnowCoverageWhitelist");
-        register(Configs.Visual.BLOCK_SOUND_BLOCK_BLACKLIST, ItemPickerKind.SOUND_BLOCK,
+        register(Configs.Visual.BLOCK_SOUND_BLOCK_BLACKLIST, ItemPickerKind.BLOCK_REGISTRY,
                 "dds-tweak.config.visual.prettyName.blockSoundBlockBlacklist");
-        register(Configs.Visual.BLOCK_SOUND_BLOCK_WHITELIST, ItemPickerKind.SOUND_BLOCK,
+        register(Configs.Visual.BLOCK_SOUND_BLOCK_WHITELIST, ItemPickerKind.BLOCK_REGISTRY,
                 "dds-tweak.config.visual.prettyName.blockSoundBlockWhitelist");
+        register(Configs.Visual.REDSTONE_INSPECTOR_INCLUDE, ItemPickerKind.BLOCK_REGISTRY,
+                "dds-tweak.config.visual.prettyName.redstoneInspectorInclude");
+        register(Configs.Visual.REDSTONE_INSPECTOR_EXCLUDE, ItemPickerKind.BLOCK_REGISTRY,
+                "dds-tweak.config.visual.prettyName.redstoneInspectorExclude");
         //#endif
     }
 

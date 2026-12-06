@@ -3,6 +3,10 @@ package ddstweak.config;
 import ddstweak.gui.DDSTweakConfigScreen;
 import ddstweak.feature.carpetrules.CarpetRuleManagerScreen;
 import ddstweak.feature.quickmute.QuickMute;
+//#if MC >= 12111
+import ddstweak.feature.redstoneinspector.RedstoneInspectorFeature;
+import ddstweak.integration.dds.fakeplayerdistance.FakePlayerDistanceClient;
+//#endif
 import ddstweak.platform.minecraft.MinecraftCompat;
 import ddstweak.integration.dds.undoredo.DdsUndoRedoClientNetwork;
 import ddstweak.network.ownership.DdsLocalOwnershipResolver;
@@ -27,8 +31,15 @@ public final class HotkeyCallbacks {
             MinecraftCompat.setScreen(mc,new CarpetRuleManagerScreen(null));
             return true;
         });
+        Hotkeys.EDIT_CREATIVE_CLEAR_SLOTS.getKeybind().setCallback((action,key)->ddstweak.feature.creativeclear.CreativeClearProtection.toggleEditing());
         Hotkeys.DDS_UNDO.getKeybind().setCallback((action,key)->sendUndoRedo(true));
         Hotkeys.DDS_REDO.getKeybind().setCallback((action,key)->sendUndoRedo(false));
+        //#if MC >= 12111
+        Hotkeys.FAKE_PLAYER_DISTANCE.getKeybind().setCallback((action,key)->FakePlayerDistanceClient.openTarget());
+        Hotkeys.FAKE_PLAYER_RANGE_PREVIEW.getKeybind().setCallback((action,key)->FakePlayerDistanceClient.togglePreview());
+        Hotkeys.INSPECT_REDSTONE_TARGET.getKeybind().setCallback((action,key)->RedstoneInspectorFeature.inspectTarget());
+        Hotkeys.RESCAN_REDSTONE.getKeybind().setCallback((action,key)->RedstoneInspectorFeature.requestRescan());
+        //#endif
         QuickMute.initialize();
     }
 

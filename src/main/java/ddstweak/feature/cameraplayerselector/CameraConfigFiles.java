@@ -1,5 +1,6 @@
 package ddstweak.feature.cameraplayerselector;
 
+import ddstweak.config.DdsTweakJsonFiles;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -41,7 +42,8 @@ final class CameraConfigFiles {
         try{
             Files.createDirectories(path.getParent());
             if(Files.exists(path))Files.copy(path,backup,StandardCopyOption.REPLACE_EXISTING);
-            Files.write(temp,root.toString().getBytes(StandardCharsets.UTF_8));
+            String json=DdsTweakJsonFiles.prettyPrint(root);
+            Files.write(temp,json.getBytes(StandardCharsets.UTF_8));
             try{
                 Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             }catch(AtomicMoveNotSupportedException ignored){

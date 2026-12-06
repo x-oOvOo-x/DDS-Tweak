@@ -83,6 +83,21 @@ dependencies {
     def modMenuApi = add(unobfuscated ? 'compileOnly' : 'modCompileOnly', modMenuCoordinate)
     modMenuApi.transitive = false
 
+    // Optional Litematica API; remap 1.21.11, never bundle it.
+    // 投影仅作可选编译依赖，1.21.11 需要重映射，不打包第三方模组。
+    def litematicaVersionIds = [
+            '1.21.11': 'K0yRfp9V', // 0.26.14
+            '26.1.2': '8Wl8yI2Z', // 0.27.12
+            '26.2': 'awNX9q5c',   // 0.28.6
+            '26.3': 'fEqsesPK'    // 0.29.0
+    ]
+    if (mcVersion >= 1_21_11) {
+        def versionId = litematicaVersionIds[project.minecraft_version]
+        if (versionId == null) throw new GradleException("No reviewed Litematica API for Minecraft ${project.minecraft_version}")
+        def litematicaApi = add(unobfuscated ? 'compileOnly' : 'modCompileOnly', "maven.modrinth:bEpr0Arc:${versionId}")
+        litematicaApi.transitive = false
+    }
+
 
     compileOnly('org.anti-ad.mc:inventory-profiles-next:fabric-1.17.1-1.1.0') { transitive = false }
 
@@ -131,6 +146,14 @@ sourceSets {
     main {
         java {
             unavailableJavaPrefixes.each { prefix -> exclude "${prefix}**" }
+            if (mcVersion < 1_15_02 || mcVersion > 1_21_11) exclude 'ddstweak/mixin/feature/portals/EndPortalSideHeightMixin.java'
+            if (mcVersion != 1_14_04) exclude 'ddstweak/mixin/feature/portals/LegacyEndPortalSideHeightMixin.java'
+            if (mcVersion < 1_14_04 || mcVersion >= 1_21_05) exclude 'ddstweak/mixin/feature/portals/LegacyPortalBlockModelAccessor.java'
+            if (mcVersion < 1_14_04 || mcVersion >= 1_19_04) exclude 'ddstweak/mixin/feature/portals/LegacyNetherPortalModelBakeryMixin.java'
+            if (mcVersion < 1_21_01) {
+                exclude 'ddstweak/feature/tweakeroofly/**'
+                exclude 'ddstweak/mixin/integration/tweakeroo/**'
+            }
             if (mcVersion < 26_01_02 || mcVersion >= 26_03_00) {
                 exclude 'ddstweak/gui/LegacyGpuSdfRenderer.java'
                 exclude 'ddstweak/gui/LegacyGpuSdfAccess.java'
@@ -178,7 +201,20 @@ final def resourcePackFormat = mcVersion >= 26_03_00 ? [97, 1]
 final def resourcePackMinFormat = mcVersion >= 26_03_00 ? [97, 0] : mcVersion == 1_21_08 ? 63 : resourcePackFormat
 
 processResources {
+    // Identify the actual checked-out source, including PR merge builds.
+    def buildRevision = 'unknown'
+    try {
+        def revision = providers.exec {
+            workingDir rootProject.projectDir
+            commandLine 'git', 'rev-parse', 'HEAD'
+            ignoreExitValue = true
+        }.standardOutput.asText.get().trim()
+        if (revision ==~ /[0-9a-f]{40}/) buildRevision = revision
+    } catch (Exception ignored) {
+        // Exported source trees may not contain Git metadata.
+    }
     def props = [
+            build_revision     : buildRevision,
             version            : project.mod_version,
             minecraft_version  : project.minecraft_version,
             minecraft_dependency: project.minecraft_dependency,
@@ -231,6 +267,11 @@ processResources {
         unavailableVersionFeatures.each { feature ->
             unavailable.addAll((feature.mixins ?: []).collect { it.toString() })
         }
+        if (mcVersion < 1_15_02 || mcVersion > 1_21_11) unavailable.add('feature.portals.EndPortalSideHeightMixin')
+        if (mcVersion != 1_14_04) unavailable.add('feature.portals.LegacyEndPortalSideHeightMixin')
+        if (mcVersion < 1_14_04 || mcVersion >= 1_21_05) unavailable.add('feature.portals.LegacyPortalBlockModelAccessor')
+        if (mcVersion < 1_14_04 || mcVersion >= 1_19_04) unavailable.add('feature.portals.LegacyNetherPortalModelBakeryMixin')
+        if (mcVersion < 1_21_01) unavailable.add('integration.tweakeroo.TweakerooFlyDecelerationMixin')
         if (mcVersion < 1_16_00) unavailable.add('feature.helpfulhitboxes.BlockStateBaseMixin')
         else unavailable.add('feature.helpfulhitboxes.LegacyBlockShapeMixin')
         if (mcVersion > 1_20_06) unavailable.add('config.LegacyConfigSelectorMixin')
@@ -250,6 +291,14 @@ processResources {
         }
         // Verify the processed JSON, not only the compiled Mixin source.
         def generatedMixins = new JsonSlurper().parse(new File(destinationDir, 'dds-tweak.mixins.json'))
+        if (generatedMixins.client.contains('feature.portals.EndPortalSideHeightMixin') != (mcVersion >= 1_15_02 && mcVersion <= 1_21_11))
+            throw new GradleException("End Portal ${project.name}: incorrect side-height Mixin registration")
+        if (generatedMixins.client.contains('feature.portals.LegacyEndPortalSideHeightMixin') != (mcVersion == 1_14_04))
+            throw new GradleException("End Portal ${project.name}: incorrect 1.14.4 side-height Mixin registration")
+        if (generatedMixins.client.contains('feature.portals.LegacyPortalBlockModelAccessor') != (mcVersion >= 1_14_04 && mcVersion < 1_21_05))
+            throw new GradleException("Nether Portal ${project.name}: incorrect legacy model accessor registration")
+        if (generatedMixins.client.contains('feature.portals.LegacyNetherPortalModelBakeryMixin') != (mcVersion >= 1_14_04 && mcVersion < 1_19_04))
+            throw new GradleException("Nether Portal ${project.name}: incorrect legacy ModelBakery Mixin registration")
         boolean previewExpected = true
         if (generatedMixins.client.contains('feature.silentautoeat.InventoryPreviewMixin') != previewExpected)
             throw new GradleException("Silent Auto Eat ${project.name}: incorrect inventory preview Mixin registration")
@@ -328,6 +377,62 @@ if (project.name in ['1.21.8', '1.21.9', '1.21.10', '1.21.11', '26.1.2', '26.2',
 }
 
 
+/* Compare the generated chunk-center callback with the actual Minecraft
+ * target, including the 1.21.9 debug-renderer argument expansion. */
+tasks.register('verifyChunkCenterMixinDescriptor') {
+    group = 'verification'
+    dependsOn tasks.named('compileJava')
+    doLast {
+        def compile = tasks.named('compileJava').get()
+        def mixin = new org.objectweb.asm.tree.ClassNode()
+        def mixinFile = compile.destinationDirectory.get().file(
+                'ddstweak/mixin/feature/chunkcenterindicator/ChunkBorderRendererMixin.class').asFile
+        new org.objectweb.asm.ClassReader(mixinFile.bytes).accept(mixin, 0)
+
+        def annotationValue = { node, String descriptor, String key ->
+            def annotation = ((node.visibleAnnotations ?: []) + (node.invisibleAnnotations ?: []))
+                    .find { it.desc == descriptor }
+            def values = annotation?.values ?: []
+            int index = values.indexOf(key)
+            index >= 0 ? values[index + 1] : null
+        }
+        def targets = annotationValue(mixin, 'Lorg/spongepowered/asm/mixin/Mixin;', 'value')
+        def callbacks = mixin.methods.findAll { it.name == 'ddstweak$chunkCenter' }
+        if (targets?.size() != 1 || callbacks.size() != 1)
+            throw new GradleException("Unexpected chunk-center Mixin shape on ${project.name}")
+        def callback = callbacks.first()
+        def selectors = annotationValue(callback, 'Lorg/spongepowered/asm/mixin/injection/Inject;', 'method')
+        if (selectors?.size() != 1)
+            throw new GradleException("Expected one chunk-center @Inject target on ${project.name}")
+
+        String targetPath = targets.first().internalName + '.class'
+        def matches = compile.classpath.files.findAll { jar ->
+            jar.isFile() && jar.name.endsWith('.jar') &&
+                    new java.util.zip.ZipFile(jar).withCloseable { zip -> zip.getEntry(targetPath) != null }
+        }
+        if (matches.size() != 1)
+            throw new GradleException("Expected one Minecraft chunk-renderer JAR on ${project.name}: ${matches*.name}")
+        def vanilla = new org.objectweb.asm.tree.ClassNode()
+        new java.util.zip.ZipFile(matches.first()).withCloseable { zip ->
+            zip.getInputStream(zip.getEntry(targetPath)).withCloseable { input ->
+                new org.objectweb.asm.ClassReader(input).accept(vanilla, 0)
+            }
+        }
+        def methods = vanilla.methods.findAll { it.name == selectors.first() }
+        if (methods.size() != 1 || !methods.first().desc.endsWith(')V'))
+            throw new GradleException("Missing or ambiguous chunk-renderer target on ${project.name}: ${selectors}")
+        String targetDescriptor = methods.first().desc
+        String info = 'Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;'
+        String expected = targetDescriptor.substring(0, targetDescriptor.length() - 2) + info + ')V'
+        boolean legacyCallbackOnly = mcVersion < 1_16_00 && callback.desc == '(' + info + ')V'
+        if (!legacyCallbackOnly && callback.desc != expected)
+            throw new GradleException("Chunk-center Mixin descriptor mismatch on ${project.name}: expected ${expected}, found ${callback.desc}")
+        logger.lifecycle("Chunk-center Mixin target: ${project.name}, ${selectors.first()}${targetDescriptor}, callback ${callback.desc}")
+    }
+}
+tasks.named('build').configure { dependsOn tasks.named('verifyChunkCenterMixinDescriptor') }
+
+
 /* Check the vanilla Gamma read in each version's compiled Minecraft class. */
 tasks.register('verifyGammaBytecodeTarget') {
     group = 'verification'
@@ -384,6 +489,82 @@ tasks.register('verifyGammaBytecodeTarget') {
     }
 }
 tasks.named('build').configure { dependsOn tasks.named('verifyGammaBytecodeTarget') }
+
+// Check the actual swap-key callsite, not only the compiled Mixin selector.
+tasks.register('verifySilentAutoEatSwapKeyTarget') {
+    group = 'verification'
+    dependsOn tasks.named('compileJava')
+    doLast {
+        String target = 'net/minecraft/client/Minecraft.class'
+        def matches = tasks.named('compileJava').get().classpath.files.findAll { jar ->
+            jar.isFile() && jar.name.endsWith('.jar') &&
+                    new java.util.zip.ZipFile(jar).withCloseable { zip -> zip.getEntry(target) != null }
+        }
+        if (matches.size() != 1)
+            throw new GradleException("Expected one Minecraft client JAR on ${project.name}: ${matches*.name}")
+        def node = new org.objectweb.asm.tree.ClassNode()
+        new java.util.zip.ZipFile(matches.first()).withCloseable { zip ->
+            zip.getInputStream(zip.getEntry(target)).withCloseable { input ->
+                new org.objectweb.asm.ClassReader(input).accept(node, 0)
+            }
+        }
+        // Mojang named this key keySwapHands before 1.16; Java references
+        // are preprocessed, but the literal in this bytecode audit is not.
+        // 1.16 前的官方映射为 keySwapHands；校验字符串不会自动预处理。
+        String swapField = mcVersion < 1_16_00 ? 'keySwapHands' : 'keySwapOffhand'
+        int found = 0
+        def observed = []
+        node.methods.findAll { it.name == 'handleKeybinds' }.each { method ->
+            def insns = method.instructions.toArray().findAll { it.opcode >= 0 }
+            for (int i = 0; i < insns.size() - 1; i++) {
+                def field = insns[i]
+                def call = insns[i + 1]
+                if (field instanceof org.objectweb.asm.tree.FieldInsnNode &&
+                        field.owner == 'net/minecraft/client/Options' &&
+                        call instanceof org.objectweb.asm.tree.MethodInsnNode &&
+                        call.owner == 'net/minecraft/client/KeyMapping' && call.name == 'consumeClick' &&
+                        call.desc == '()Z') {
+                    observed << field.name
+                    if (field.name == swapField) found++
+                }
+            }
+        }
+        if (found != 1)
+            throw new GradleException("Silent Auto Eat swap key target on ${project.name}: expected one ${swapField}, found ${found}; observed key fields: ${observed}")
+        logger.lifecycle("Silent Auto Eat swap key target: ${project.name}, exactly one ${swapField}.consumeClick")
+        // Validate the real game-mode input descriptor for each API era as well.
+        String gameModePath = 'net/minecraft/client/multiplayer/MultiPlayerGameMode.class'
+        def gameMode = new org.objectweb.asm.tree.ClassNode()
+        new java.util.zip.ZipFile(matches.first()).withCloseable { zip ->
+            def entry = zip.getEntry(gameModePath)
+            if (entry == null) throw new GradleException("Missing ${gameModePath} on ${project.name}")
+            zip.getInputStream(entry).withCloseable { input ->
+                new org.objectweb.asm.ClassReader(input).accept(gameMode, 0)
+            }
+        }
+        String clickMethod = mcVersion >= 26_01_02 ? 'handleContainerInput' : 'handleInventoryMouseClick'
+        String actionType = mcVersion >= 26_01_02 ? 'ContainerInput' : 'ClickType'
+        String clickDescriptor = '(IIILnet/minecraft/world/inventory/' + actionType +
+                ';Lnet/minecraft/world/entity/player/Player;)' +
+                (mcVersion < 1_17_00 ? 'Lnet/minecraft/world/item/ItemStack;' : 'V')
+        def clickTargets = gameMode.methods.findAll { it.name == clickMethod }.collect { it.desc }
+        if (clickTargets.count { it == clickDescriptor } != 1)
+            throw new GradleException("Silent Auto Eat inventory click target on ${project.name}: expected ${clickDescriptor}, observed ${clickTargets}")
+        logger.lifecycle("Silent Auto Eat inventory click target: ${project.name}, ${clickMethod}${clickDescriptor}")
+        String livingPath = 'net/minecraft/world/entity/LivingEntity.class'
+        def living = new org.objectweb.asm.tree.ClassNode()
+        new java.util.zip.ZipFile(matches.first()).withCloseable { zip ->
+            zip.getInputStream(zip.getEntry(livingPath)).withCloseable { input ->
+                new org.objectweb.asm.ClassReader(input).accept(living, 0)
+            }
+        }
+        ['completeUsingItem', 'stopUsingItem'].each { name ->
+            if (living.methods.count { it.name == name && it.desc == '()V' } != 1)
+                throw new GradleException("Silent Auto Eat use lifecycle target on ${project.name}: ${name}()V missing or ambiguous")
+        }
+    }
+}
+tasks.named('build').configure { dependsOn tasks.named('verifySilentAutoEatSwapKeyTarget') }
 
 if (!unobfuscated) tasks.named('build').configure { dependsOn tasks.named('remapJar') }
 

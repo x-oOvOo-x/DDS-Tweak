@@ -12,4 +12,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(AbstractContainerScreen.class)
 public interface AbstractContainerScreenAccessor{
     @Accessor("hoveredSlot") Slot ddsTweak$getHoveredSlot();
+    @Accessor("leftPos") int ddstweak$clearLeftPos();
+    @Accessor("topPos") int ddstweak$clearTopPos();
+    @Accessor("imageWidth") int ddstweak$clearImageWidth();
+    @Accessor("imageHeight") int ddstweak$clearImageHeight();
 }

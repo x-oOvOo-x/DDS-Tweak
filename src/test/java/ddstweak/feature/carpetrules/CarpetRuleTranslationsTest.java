@@ -120,15 +120,26 @@ final class CarpetRuleTranslationsTest {
         assertEquals("禁止指定爆炸破坏方块",d.detail());
     }
 
-    @Test void metadataRecoversAfterWorldJoinWithoutDroppingEarlierTranslations() throws Exception {
-        String screen=java.nio.file.Files.readString(java.nio.file.Path.of(
-                "src/main/java/ddstweak/feature/carpetrules/CarpetRuleManagerScreen.java"));
-        assertTrue(screen.contains("refreshLocalMetadata();"));
-        assertTrue(screen.contains("TimeUnit.SECONDS.toNanos(5)"));
-        assertTrue(screen.contains("metadataCoverage(refreshed,rules)>=metadataCoverage(metadata,rules)"));
-        assertTrue(screen.contains("!language.equals(metadataLanguage)"),
-                "An explicit Carpet language change must replace the previous translation map");
-        assertTrue(screen.contains("CarpetLocalMetadata.discover()"));
+    @Test void metadataRecoversAfterWorldJoinWithoutDroppingEarlierTranslations() {
+        CarpetRuleMetadataRefresh refresh=new CarpetRuleMetadataRefresh();
+        long second=java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+        assertTrue(refresh.due(1,"zh_cn",0));
+        refresh.checked(1,"zh_cn",0,false);
+
+        // A partial late join must not overwrite a previously fuller translation map.
+        assertFalse(CarpetRuleMetadataRefresh.accept("zh_cn","zh_cn",5,2));
+        // A later addon/translation registration can improve coverage without restart.
+        assertTrue(refresh.due(1,"zh_cn",5*second));
+        assertTrue(CarpetRuleMetadataRefresh.accept("zh_cn","zh_cn",5,7));
+        refresh.checked(1,"zh_cn",5*second,true);
+        assertFalse(refresh.due(1,"zh_cn",9*second));
+        assertTrue(refresh.due(1,"zh_cn",10*second));
+
+        // A locale switch replaces the previous language even if coverage is smaller.
+        assertTrue(refresh.due(1,"en_us",6*second));
+        assertTrue(CarpetRuleMetadataRefresh.accept("zh_cn","en_us",7,0));
+        // An addon that registers new rule identities bypasses the timer.
+        assertTrue(refresh.due(2,"zh_cn",6*second));
     }
 
     @Test void legacyCarpetExtensionManagerApiRemainsDiscoverable() throws Exception {

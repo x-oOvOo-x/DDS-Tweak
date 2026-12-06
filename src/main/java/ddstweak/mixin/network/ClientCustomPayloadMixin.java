@@ -2,7 +2,6 @@ package ddstweak.mixin.network;
 
 import ddstweak.network.DdsClientNetwork;
 import ddstweak.feature.carpetrules.CarpetRuleClientNetwork;
-import ddstweak.network.DdsProtocol;
 import ddstweak.network.transport.DdsClientTransports;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 //#if MC >= 12006
@@ -40,25 +39,19 @@ public abstract class ClientCustomPayloadMixin {
     @Inject(method="handleCustomPayload(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",at=@At("HEAD"),cancellable=true)
     private void ddsTweak$handleCustomPayload(CustomPacketPayload raw,CallbackInfo ci){
         CarpetRuleClientNetwork.observe(this,raw);
-        DdsProtocol.Payload payload=DdsClientTransports.current().decode(raw);
-        if(payload==null)return;
-        if(DdsClientNetwork.handlePayload(this,payload))ci.cancel();
+        if(DdsClientTransports.current().dispatchInbound(this,raw,DdsClientNetwork::handlePayload))ci.cancel();
     }
     //#elseif MC >= 12002
     //$$ @Inject(method="handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V",at=@At("HEAD"),cancellable=true)
     //$$ private void ddsTweak$handleCustomPayload(ClientboundCustomPayloadPacket packet,CallbackInfo ci){
     //$$     CarpetRuleClientNetwork.observe(this,packet.payload());
-    //$$     DdsProtocol.Payload payload=DdsClientTransports.current().decode(packet.payload());
-    //$$     if(payload==null)return;
-    //$$     if(DdsClientNetwork.handlePayload(this,payload))ci.cancel();
+    //$$     if(DdsClientTransports.current().dispatchInbound(this,packet.payload(),DdsClientNetwork::handlePayload))ci.cancel();
     //$$ }
     //#else
     //$$ @Inject(method="handleCustomPayload(Lnet/minecraft/network/protocol/game/ClientboundCustomPayloadPacket;)V",at=@At("HEAD"),cancellable=true)
     //$$ private void ddsTweak$handleCustomPayload(ClientboundCustomPayloadPacket packet,CallbackInfo ci){
     //$$     CarpetRuleClientNetwork.observe(this,packet);
-    //$$     DdsProtocol.Payload payload=DdsClientTransports.current().decode(packet);
-    //$$     if(payload==null)return;
-    //$$     if(DdsClientNetwork.handlePayload(this,payload))ci.cancel();
+    //$$     if(DdsClientTransports.current().dispatchInbound(this,packet,DdsClientNetwork::handlePayload))ci.cancel();
     //$$ }
     //#endif
 }

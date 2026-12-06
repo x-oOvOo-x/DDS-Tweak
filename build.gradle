@@ -136,14 +136,26 @@ tasks.register('verifyDDSTweak') {
             def mixins = (feature.mixins ?: []).collect { it.toString() }
             def configOwner = feature.configOwner?.toString()
             def configKey = feature.configKey?.toString()
+            def configKeys = ([configKey] + (feature.configKeys ?: []).collect { it.toString() }).findAll { it }.unique()
             if (!minMinecraft || minCode <= 0 || prefixes.isEmpty() || !configOwner || !configKey)
                 throw new GradleException("Incomplete version capability boundary: ${id}")
             prefixes.each { prefix ->
                 if (!prefix.startsWith('ddstweak/') || !file("src/main/java/${prefix}").isDirectory())
                     throw new GradleException("Invalid Java prefix for version capability ${id}: ${prefix}")
             }
-            if (!configsSource.contains("\"${configKey}\""))
-                throw new GradleException("Config key for version capability ${id} is missing from Configs.java: ${configKey}")
+            configKeys.each { key ->
+                if (!configsSource.contains("\"${key}\""))
+                    throw new GradleException("Config key for version capability ${id} is missing from Configs.java: ${key}")
+            }
+            (feature.artifactStringChecks ?: []).each { check ->
+                def classPath = check['class']?.toString()
+                def strings = (check.strings ?: []).collect { it.toString() }
+                if (!classPath?.startsWith('ddstweak/') || !classPath.endsWith('.class') || strings.isEmpty())
+                    throw new GradleException("Invalid artifact string check for version capability ${id}: ${check}")
+                def sourcePath = "src/main/java/${classPath.substring(0, classPath.length() - 6)}.java"
+                if (!file(sourcePath).isFile())
+                    throw new GradleException("Missing artifact string check source for version capability ${id}: ${sourcePath}")
+            }
             mixins.each { mixin ->
                 if (!mixinsSource.contains("\"${mixin}\""))
                     throw new GradleException("Mixin for version capability ${id} is missing from dds-tweak.mixins.json: ${mixin}")
@@ -406,9 +418,22 @@ tasks.register('buildAndGather') {
                     if (configEntry == null)
                         throw new GradleException("Missing config class while checking version capability ${id} on ${version}: ${configClass}")
                     def configClassText = new String(releaseJar.getInputStream(configEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
-                    def configPresent = configClassText.contains(feature.configKey.toString())
-                    if (configPresent != available)
-                        throw new GradleException("Version capability config boundary mismatch for ${id} on ${version}: key ${feature.configKey}, expected present=${available}")
+                    def configKeys = ([feature.configKey.toString()] + (feature.configKeys ?: []).collect { it.toString() }).unique()
+                    def mismatchedConfigKeys = configKeys.findAll { configClassText.contains(it) != available }
+                    if (!mismatchedConfigKeys.isEmpty())
+                        throw new GradleException("Version capability config boundary mismatch for ${id} on ${version}: keys ${mismatchedConfigKeys}, expected present=${available}")
+
+                    (feature.artifactStringChecks ?: []).each { check ->
+                        def classPath = check['class'].toString()
+                        def strings = (check.strings ?: []).collect { it.toString() }
+                        def checkedEntry = releaseJar.getJarEntry(classPath)
+                        if (checkedEntry == null)
+                            throw new GradleException("Missing artifact class while checking version capability ${id} on ${version}: ${classPath}")
+                        def checkedClassText = new String(releaseJar.getInputStream(checkedEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                        def mismatchedStrings = strings.findAll { checkedClassText.contains(it) != available }
+                        if (!mismatchedStrings.isEmpty())
+                            throw new GradleException("Version capability artifact boundary mismatch for ${id} on ${version}: class ${classPath}, mismatched strings ${mismatchedStrings}, expected present=${available}")
+                    }
 
                     (feature.mixins ?: []).each { rawMixin ->
                         def mixin = rawMixin.toString()

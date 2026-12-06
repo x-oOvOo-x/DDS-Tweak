@@ -88,27 +88,34 @@ final class SharedItemPickerContractTest {
     }
 
 
-    @Test void itemPickerDrawsBaseAfterVanillaBackgroundBlurOnModernScreens() throws Exception {
+    @Test void itemPickerAvoidsDuplicateBlurAndDimOn12111() throws Exception {
         String screen = read("src/main/java/ddstweak/feature/dropconfirmation/DropConfirmationItemScreen.java");
         int modernBranch = screen.indexOf("//#elseif MC >= 12002");
         int legacyBranch = screen.indexOf("//#elseif MC >= 12000", modernBranch);
         assertTrue(modernBranch >= 0 && legacyBranch > modernBranch);
         String modern = screen.substring(modernBranch, legacyBranch);
-        int background = modern.indexOf("super.renderBackground(graphics,mouseX,mouseY,partialTick)");
-        int base = modern.indexOf("renderBase(graphics)");
-        assertTrue(background >= 0 && base > background,
-                "Blur must run before picker text and separator lines");
+        int modern12111 = modern.indexOf("//#if MC >= 12111");
+        int oldBlur = modern.indexOf("//#elseif MC >= 12005", modern12111);
+        int base = modern.indexOf("renderBase(graphics)", oldBlur);
+        assertTrue(modern12111 >= 0 && oldBlur > modern12111 && base > oldBlur);
+        String modernBackground = modern.substring(modern12111, oldBlur);
+        assertFalse(modernBackground.contains("super.renderBackground("),
+                "Do not trigger a second vanilla blur on Minecraft 1.21.11");
+        assertFalse(modernBackground.contains("ScreenRenderCompat.fill("),
+                "renderBase already dims the backdrop; do not overlay another fullscreen black fill");
+        assertTrue(modern.contains("//$$ super.renderBackground(graphics,mouseX,mouseY,partialTick)"),
+                "Older GuiGraphics targets must keep their vanilla background");
+        assertTrue(modern.contains("renderBase(graphics)"),
+                "Picker content must render above the shared background");
         String render = modern.substring(modern.indexOf("@Override public void render(GuiGraphics"));
         assertTrue(render.indexOf("super.render(graphics,mouseX,mouseY,partialTick)") >= 0);
         assertTrue(render.indexOf("super.render(graphics,mouseX,mouseY,partialTick)")
                 < render.indexOf("renderOverlay(graphics,mouseX,mouseY)"));
-        assertTrue(modern.indexOf("//#if MC >= 12005") < base,
-                "1.20.5+ background blur must precede Picker labels");
         assertTrue(render.contains("//#if MC < 12005")
                         && render.indexOf("renderBackground(graphics,mouseX,mouseY,partialTick)")
                                 < render.indexOf("renderBase(graphics)")
                         && render.indexOf("renderBase(graphics)") < render.indexOf("super.render(graphics"),
-                "1.20.2/1.20.4 must render the background before Picker labels and widgets");
+                "1.20.2/1.20.4 still draw the background before picker widgets");
     }
 
     @Test void extractorPickerBaseIsAfterBackgroundBeforeWidgets() throws Exception {

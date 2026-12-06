@@ -4,6 +4,8 @@ import ddstweak.network.DdsProtocol;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.function.BiPredicate;
+
 /**
  * Version-specific DDS client wire transport.
  *
@@ -16,4 +18,14 @@ public interface DdsClientTransport {
 
     /** Decodes either a modern CustomPacketPayload or a legacy packet envelope. */
     DdsProtocol.Payload decode(Object wirePayload);
+
+    /**
+     * Decodes and dispatches only payloads accepted by the active wire transport.
+     * Rejected or foreign payloads never reach the feature handler.
+     */
+    default boolean dispatchInbound(Object source, Object wirePayload,
+                                    BiPredicate<Object, DdsProtocol.Payload> handler) {
+        DdsProtocol.Payload payload = decode(wirePayload);
+        return payload != null && handler.test(source, payload);
+    }
 }

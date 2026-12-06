@@ -1,11 +1,16 @@
 package ddstweak.feature.clickthrough;
 
 import ddstweak.config.Configs;
+import ddstweak.config.Hotkeys;
 import fi.dy.masa.malilib.config.IConfigOptionListEntry;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+//#if MC >= 12001
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+//#endif
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.WallBannerBlock;
@@ -25,6 +30,10 @@ public final class ClickThroughTargetResolver {
 
     public static HitResult resolve(HitResult original,LocalPlayer player,ClientLevel level){
         if(!enabled(original,player,level)||player.isShiftKeyDown())return original;
+        // Only frame targets opt into the modifier; ordinary block clicks keep their original routing.
+        // 仅展示框响应前景修饰键，其他方块保持原穿透规则。
+        if(Hotkeys.CLICK_THROUGH_FOREGROUND.getKeybind().isKeybindHeld()
+                &&isFrameTarget(original,level))return original;
 
         if(original.getType()==HitResult.Type.ENTITY&&original instanceof EntityHitResult){
             EntityHitResult entityHit=(EntityHitResult)original;
@@ -53,6 +62,20 @@ public final class ClickThroughTargetResolver {
         BlockState state=level.getBlockState(pos);
         Block block=state.getBlock();
 
+        //#if MC >= 12001
+        // Fast Item Frames registers frames as blocks rather than ItemFrame entities.
+        // Fast Item Frames 将展示框注册为方块，而非原版 ItemFrame 实体。
+        if(isFastItemFrame(block)&&state.hasProperty(BlockStateProperties.FACING)){
+            Direction side=state.getValue(BlockStateProperties.FACING);
+            if(hit.getDirection()!=side)return original;
+            BlockHitResult redirected=ClickThroughGeometry.supportHit(
+                    level,player,hit.getLocation(),pos.relative(side.getOpposite()),side);
+            if(redirected!=null&&(clickThroughMode()==ClickThroughMode.ALWAYS
+                    ||ClickThroughSupportPolicy.canClickThrough(level,player,redirected)))return redirected;
+            return original;
+        }
+        //#endif
+
         if(block instanceof WallSignBlock){
             Direction side=state.getValue(WallSignBlock.FACING);
             if(hit.getDirection()!=side
@@ -71,6 +94,24 @@ public final class ClickThroughTargetResolver {
         }
         return original;
     }
+
+    private static boolean isFrameTarget(HitResult hit,ClientLevel level){
+        if(hit instanceof EntityHitResult)
+            return ((EntityHitResult)hit).getEntity() instanceof ItemFrame;
+        //#if MC >= 12001
+        if(hit instanceof BlockHitResult)
+            return isFastItemFrame(level.getBlockState(((BlockHitResult)hit).getBlockPos()).getBlock());
+        //#endif
+        return false;
+    }
+
+    //#if MC >= 12001
+    private static boolean isFastItemFrame(Block block){
+        String id=BuiltInRegistries.BLOCK.getKey(block).toString();
+        return "fastitemframes:item_frame".equals(id)
+                ||"fastitemframes:glow_item_frame".equals(id);
+    }
+    //#endif
 
     private static boolean enabled(HitResult original,LocalPlayer player,ClientLevel level){
         return Configs.Tweaks.CLICK_THROUGH.getBooleanValue()&&original!=null&&player!=null&&level!=null;
