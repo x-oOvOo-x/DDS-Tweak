@@ -25,7 +25,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Tweak owns supported screens when enabled. GCA resolves immediately; Org upgrades from the Tweak storage shell after its command context binds. */
 /**
  * Chooses a unified client screen only after compatible menu ownership is known.
  * 确认菜单归属后才切换为统一客户端界面。
@@ -116,21 +115,21 @@ public abstract class MenuScreensMixin{
                 PlayerInventoryOpenContext.expectEnder(context);
         }
         if(context==null){
-            int rows=type==MenuType.GENERIC_9x6?6:type==MenuType.GENERIC_9x3||type==MenuType.SHULKER_BOX?3:0;
+            // Keep native screens unless an exact Org inventory session requires staging.
+            // 普通容器保留原版界面；仅已匹配的 Org 背包会话需要暂存界面。
+            OrgPlayerInventoryOpenIntent.Session org=OrgPlayerInventoryOpenIntent.session(containerId,type,title);
+            if(org==null||org.kind()!=OrgPlayerInventoryOpenIntent.Kind.INVENTORY)return;
+            int rows=type==MenuType.GENERIC_9x6?6:type==MenuType.GENERIC_9x3?3:0;
             if(rows==0)return;
             AbstractContainerMenu menu=type.create(containerId,MinecraftCompat.playerInventory(minecraft));
             if(menu==null)return;
             minecraft.player.containerMenu=menu;
             MinecraftCompat.setScreen(minecraft,new EnhancedStorageScreen(menu,MinecraftCompat.playerInventory(minecraft),title,rows));
-            // An explicitly matched Org command already has a verified connection/PlayerInfo.
-            // Resolve its actual source-menu layout now rather than rendering a generic chest
-            // until the next client tick (which can expose a mixed/stale first frame).
-            OrgPlayerInventoryOpenIntent.Session org=OrgPlayerInventoryOpenIntent.session(containerId,type,title);
-            if(org!=null&&org.kind()==OrgPlayerInventoryOpenIntent.Kind.INVENTORY){
-                boolean upgraded=ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent();
-                if(TRACE)TRACE_LOG.info("org_first_open id="+containerId+" enhanced="+upgraded
-                        +" source_menu="+menu.getClass().getSimpleName());
-            }
+            // Resolve verified Org layouts immediately when possible; otherwise await the native marker.
+            // 已确认布局时首帧升级，否则等待原生菜单标记。
+            boolean upgraded=ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent();
+            if(TRACE)TRACE_LOG.info("org_first_open id="+containerId+" enhanced="+upgraded
+                    +" source_menu="+menu.getClass().getSimpleName());
             ci.cancel();
             return;
         }

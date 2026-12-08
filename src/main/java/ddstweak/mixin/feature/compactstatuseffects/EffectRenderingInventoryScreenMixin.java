@@ -70,6 +70,7 @@ package ddstweak.mixin.feature.compactstatuseffects;
 //$$
 //$$         ddstweak$hoveredCompact=ddstweak$findHoveredEffect(effects,mouseX,mouseY);
 //$$         int expandedWidth=ddstweak$hoveredCompact>=0?ddstweak$expandedWidth(effects.get(ddstweak$hoveredCompact)):CompactStatusEffectLayout.FRAME_SIZE;
+//$$         if(expandedWidth==CompactStatusEffectLayout.FRAME_SIZE)ddstweak$hoveredCompact=-1;
 //$$         CompactStatusEffectsFeature.setBounds(this,ddstweak$visibleBounds(effects.size(),ddstweak$hoveredCompact,expandedWidth));
 //$$         ddstweak$drawCompactEffects(graphics,effects,ddstweak$hoveredCompact,expandedWidth);
 //$$         ci.cancel();
@@ -94,11 +95,14 @@ package ddstweak.mixin.feature.compactstatuseffects;
 //$$         int count=effects.size();
 //$$         if(ddstweak$hoveredCompact>=0&&ddstweak$hoveredCompact<count){
 //$$             int width=ddstweak$expandedWidth(effects.get(ddstweak$hoveredCompact));
-//$$             CompactStatusEffectBounds expanded=ddstweak$expandedBounds(ddstweak$hoveredCompact,count,width);
-//$$             if(expanded.contains(mouseX,mouseY))return ddstweak$hoveredCompact;
-//$$             for(int i=0;i<count;i++){
-//$$                 if(i==ddstweak$hoveredCompact)continue;
-//$$                 if(ddstweak$renderFrameBounds(i,count,ddstweak$hoveredCompact,width).contains(mouseX,mouseY))return i;
+//$$             if(width>CompactStatusEffectLayout.FRAME_SIZE){
+//$$                 CompactStatusEffectBounds expanded=ddstweak$expandedBounds(ddstweak$hoveredCompact,count,width);
+//$$                 if(expanded.contains(mouseX,mouseY))return ddstweak$hoveredCompact;
+//$$                 for(int i=0;i<count;i++){
+//$$                     if(i==ddstweak$hoveredCompact)continue;
+//$$                     if(ddstweak$renderFrameBounds(i,count,ddstweak$hoveredCompact,width).contains(mouseX,mouseY))return i;
+//$$                 }
+//$$                 return -1;
 //$$             }
 //$$         }
 //$$         for(int i=0;i<count;i++)if(ddstweak$baseFrameBounds(i,count).contains(mouseX,mouseY))return i;
@@ -149,7 +153,7 @@ package ddstweak.mixin.feature.compactstatuseffects;
 //$$         int desired=Math.max(120,Math.min(160,textWidth+40));
 //$$         CompactStatusEffectBounds frame=ddstweak$baseFrameBounds(Math.max(0,ddstweak$hoveredCompact),Math.max(1,ddstweak$effectCount));
 //$$         int available=CompactStatusEffectsFeature.isLeftSide()?frame.x()+frame.width()-2:width-frame.x()-2;
-//$$         return Math.max(CompactStatusEffectLayout.FRAME_SIZE,Math.min(desired,available));
+//$$         return CompactStatusEffectLayout.fitExpandedWidth(ddstweak$effectCount,ddstweak$hoveredCompact,desired,available);
 //$$     }
 //$$
 //$$     @Unique

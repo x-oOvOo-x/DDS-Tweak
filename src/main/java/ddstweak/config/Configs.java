@@ -219,7 +219,7 @@ public final class Configs implements IConfigHandler {
         public static final ConfigBoolean SCROLL_BOOK_PAGES=MalilibCompat.bool("scrollBookPages",false,TWEAKS_KEY);
         public static final ConfigInteger SCROLL_BOOK_CTRL_MULTIPLIER=MalilibCompat.integer("scrollBookCtrlMultiplier",5,1,10,true,TWEAKS_KEY);
         //#if MC >= 12106
-        public static final ConfigDouble HAPPY_GHAST_RIDING_SPEED_MULTIPLIER=MalilibCompat.decimal("happyGhastRidingSpeedMultiplier",1.0,0.5,2.0,true,TWEAKS_KEY);
+        public static final ConfigDouble HAPPY_GHAST_RIDING_SPEED_MULTIPLIER=MalilibCompat.decimal("happyGhastRidingSpeedMultiplier",1.0,0.5,12.0,true,TWEAKS_KEY);
         //#endif
         public static final List<IConfigBase> OPTIONS=ImmutableList.of(
                 //#if MC >= 12111

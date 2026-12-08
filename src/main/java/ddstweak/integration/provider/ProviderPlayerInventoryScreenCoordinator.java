@@ -97,7 +97,9 @@ public final class ProviderPlayerInventoryScreenCoordinator{
         }
         if(context!=null&&"org".equals(context.source())
                 &&context.targetState()==PlayerInventoryTargetState.OFFLINE)return false;
-        if(context==null)return source instanceof EnhancedStorageScreen?false:tryUpgradeStorage(minecraft,source,sourceMenu,title);
+        // Unrecognized menus retain their native screen, including third-party widgets.
+        // 未识别的菜单保留原界面及第三方按钮。
+        if(context==null)return false;
         if(TRACE&&OrgPlayerInventoryAdapter.SOURCE.equals(context.source()))
             TRACE_LOG.info("org_layout_upgrade id="+containerId+" layout="+context.layoutId()
                     +" source_menu="+sourceMenu.getClass().getSimpleName()
@@ -183,20 +185,6 @@ public final class ProviderPlayerInventoryScreenCoordinator{
         if(name==null||name.trim().isEmpty()||context.targetType()!=PlayerInventoryTargetType.REAL)return original;
         return MinecraftCompat.translatable(context.targetState()==PlayerInventoryTargetState.OFFLINE
                 ?"dds-tweak.playerinventory.offline_ender_title":"dds-tweak.playerinventory.ender_title",name);
-    }
-
-    private static boolean tryUpgradeStorage(Minecraft minecraft,AbstractContainerScreen<?> source,AbstractContainerMenu menu,Component title){
-        int rows=storageRows(menu);
-        if(rows!=3&&rows!=6)return false;
-        MinecraftCompat.setScreen(minecraft,new EnhancedStorageScreen(menu,MinecraftCompat.playerInventory(minecraft),title,rows));
-        return true;
-    }
-    private static int storageRows(AbstractContainerMenu menu){
-        MenuType<?> type=menuType(menu);
-        if(type==MenuType.GENERIC_9x6)return 6;
-        if(type==MenuType.GENERIC_9x3||type==MenuType.SHULKER_BOX)return 3;
-        if(menu instanceof net.minecraft.world.inventory.ShulkerBoxMenu)return 3;
-        return 0;
     }
 
     public static PlayerInventoryActionBinding binding(PlayerInventoryContext context){

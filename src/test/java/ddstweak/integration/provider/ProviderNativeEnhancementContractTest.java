@@ -398,16 +398,14 @@ final class ProviderNativeEnhancementContractTest{
         assertTrue(menu.contains("visualRows(){return rows;}"));
     }
 
-    @Test void unifiedSwitchLetsTweakOwnGenericThreeAndSixRowStorageIncludingAms()throws IOException{
+    @Test void enhancedProviderStoragePreservesThreeAndSixRowCapacityIncludingAms()throws IOException{
         String coordinator=read("ddstweak/integration/provider/ProviderPlayerInventoryScreenCoordinator.java");
         String screen=read("ddstweak/integration/provider/EnhancedStorageScreen.java");
         assertTrue(coordinator.contains("Configs.Tweaks.ENHANCED_INVENTORY_GUI"));
         String dispatch=read("ddstweak/mixin/fakeplayer/MenuScreensMixin.java");
-        assertTrue(coordinator.contains("type==MenuType.GENERIC_9x3"));
-        assertTrue(coordinator.contains("type==MenuType.GENERIC_9x6"));
-        assertTrue(coordinator.contains("type==MenuType.SHULKER_BOX"));
-        assertTrue(dispatch.contains("type==MenuType.GENERIC_9x6?6:type==MenuType.GENERIC_9x3||type==MenuType.SHULKER_BOX?3:0"));
-        assertTrue(dispatch.contains("new EnhancedStorageScreen"));
+        assertTrue(dispatch.contains("type==MenuType.GENERIC_9x6"));
+        assertTrue(dispatch.contains("type==MenuType.GENERIC_9x3"));
+        assertTrue(coordinator.contains("nonFakeEnderTitle(menu,title),menu.visualRows()"));
         assertTrue(screen.contains("114+rows*18"));
         assertTrue(screen.contains("generic_54.png"));
     }

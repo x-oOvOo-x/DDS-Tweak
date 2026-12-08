@@ -43,7 +43,7 @@ final class OrgPlayerInventoryAdapterContractTest{
         // WithButtonScreenSync / OldPlayerInventoryScreenSync can set its marker.
         assertTrue(menu.contains("new EnhancedStorageScreen(menu,"));
         assertTrue(coordinator.contains("OrgPlayerInventoryAdapter.tryContext(sourceMenu,title)"));
-        assertTrue(coordinator.contains("source instanceof EnhancedStorageScreen?false:tryUpgradeStorage"));
+        assertTrue(coordinator.contains("if(context==null)return false;"));
     }
 
     @Test void org12111CanUpgradeFromCommandSessionWithoutAnyClientMarker()throws IOException{
@@ -256,7 +256,7 @@ final class OrgPlayerInventoryAdapterContractTest{
         String adapter=read("ddstweak/integration/org/playerinventory/OrgPlayerInventoryAdapter.java");
         String coordinator=read("ddstweak/integration/provider/ProviderPlayerInventoryScreenCoordinator.java");
         assertTrue(dispatch.contains("OrgPlayerInventoryOpenIntent.session(containerId,type,title)"));
-        assertTrue(dispatch.contains("org.kind()==OrgPlayerInventoryOpenIntent.Kind.INVENTORY"));
+        assertTrue(dispatch.contains("if(org==null||org.kind()!=OrgPlayerInventoryOpenIntent.Kind.INVENTORY)return;"));
         assertTrue(dispatch.contains("ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()"));
         assertTrue(dispatch.indexOf("ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()")
                 <dispatch.indexOf("ci.cancel();",dispatch.indexOf("OrgPlayerInventoryOpenIntent.session(containerId,type,title)")));

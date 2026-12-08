@@ -25,6 +25,27 @@ final class CompactStatusEffectLayoutTest {
         assertEquals(0,CompactStatusEffectLayout.hoverRowShift(6,0));
     }
 
+    @Test void unrelatedRowsStayAnchoredWhenAnEffectExpands(){
+        assertEquals(0,CompactStatusEffectLayout.hoverColumnShift(6,3,120,false));
+        assertEquals(0,CompactStatusEffectLayout.hoverColumnShift(6,3,120,true));
+        assertEquals(96,CompactStatusEffectLayout.hoverColumnShift(7,0,120,false));
+        assertEquals(0,CompactStatusEffectLayout.hoverColumnShift(8,0,120,false));
+        assertEquals(0,CompactStatusEffectLayout.hoverColumnShift(6,1,120,false));
+        assertEquals(96,CompactStatusEffectLayout.hoverColumnShift(12,0,120,false));
+        assertEquals(-96,CompactStatusEffectLayout.hoverColumnShift(12,0,120,true));
+        assertEquals(0,CompactStatusEffectLayout.hoverColumnShift(13,2,120,false));
+    }
+
+    @Test void narrowWindowsReserveOnlyOccupiedCollidingColumns(){
+        assertEquals(120,CompactStatusEffectLayout.fitExpandedWidth(7,3,120,120));
+        assertEquals(24,CompactStatusEffectLayout.fitExpandedWidth(7,0,120,145));
+        assertEquals(120,CompactStatusEffectLayout.fitExpandedWidth(7,0,120,146));
+        assertEquals(24,CompactStatusEffectLayout.fitExpandedWidth(13,0,120,171));
+        assertEquals(120,CompactStatusEffectLayout.fitExpandedWidth(13,0,120,172));
+        assertEquals(120,CompactStatusEffectLayout.fitExpandedWidth(13,3,120,146));
+        assertEquals(120,CompactStatusEffectLayout.fitExpandedWidth(13,12,120,120));
+    }
+
     @Test void expandedRowsUseLeftCoordinatesFromTheirAnchor(){
         assertEquals(80,CompactStatusEffectLayout.expandedRowX(200,120,true));
         assertEquals(200,CompactStatusEffectLayout.expandedRowX(200,120,false));

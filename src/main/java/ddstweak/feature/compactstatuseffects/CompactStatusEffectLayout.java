@@ -29,10 +29,29 @@ public final class CompactStatusEffectLayout {
     public static int expandedExtraWidth(int expandedWidth){return Math.max(0,expandedWidth-FRAME_SIZE);}
     public static int expandedExtraHeight(){return EXPANDED_HEIGHT-FRAME_SIZE;}
 
+    private static boolean overlapsExpandedRow(int index,int hoveredIndex){
+        int y=row(index)*(FRAME_SIZE+GAP);
+        int expandedY=row(hoveredIndex)*(FRAME_SIZE+GAP);
+        return y<expandedY+EXPANDED_HEIGHT+GAP&&y+FRAME_SIZE+GAP>expandedY;
+    }
+
     public static int hoverColumnShift(int index,int hoveredIndex,int expandedWidth,boolean leftSide){
-        if(hoveredIndex<0||column(index)<=column(hoveredIndex))return 0;
+        if(hoveredIndex<0||column(index)<=column(hoveredIndex)||!overlapsExpandedRow(index,hoveredIndex))return 0;
         int shift=expandedExtraWidth(expandedWidth);
         return leftSide?-shift:shift;
+    }
+
+    /**
+     * Reserve space only for occupied rows that must move outward with the expansion.
+     * 仅为实际需要向外避让的效果保留空间；空间不足时维持紧凑显示。
+     */
+    public static int fitExpandedWidth(int count,int hoveredIndex,int desiredWidth,int available){
+        int reserve=0;
+        for(int i=hoveredIndex+1;i<count;i++){
+            if(column(i)>column(hoveredIndex)&&overlapsExpandedRow(i,hoveredIndex))
+                reserve=Math.max(reserve,(column(i)-column(hoveredIndex))*(FRAME_SIZE+GAP));
+        }
+        return desiredWidth<=available-reserve?desiredWidth:FRAME_SIZE;
     }
 
     public static int hoverRowShift(int index,int hoveredIndex){

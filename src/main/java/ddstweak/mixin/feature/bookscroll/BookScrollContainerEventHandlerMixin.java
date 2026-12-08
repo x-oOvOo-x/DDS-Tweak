@@ -2,6 +2,7 @@ package ddstweak.mixin.feature.bookscroll;
 
 import ddstweak.config.Configs;
 import ddstweak.feature.bookscroll.BookScrollState;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.screens.inventory.BookEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookViewScreen;
@@ -48,7 +49,8 @@ public interface BookScrollContainerEventHandlerMixin {
         }
 
         //#if MC >= 12000
-        if(screen instanceof ScribbleBookScreenAccess book){
+        // Optional accessor must not be resolved when its target mod is absent.
+        if(FabricLoader.getInstance().isModLoaded("scribble")&&screen instanceof ScribbleBookScreenAccess book){
             ddstweak$scrollScribble(screen,book,BookScrollState.consumeSteps(screen,amount));
             return true;
         }

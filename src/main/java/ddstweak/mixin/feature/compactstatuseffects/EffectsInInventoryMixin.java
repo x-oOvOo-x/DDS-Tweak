@@ -113,6 +113,7 @@ public abstract class EffectsInInventoryMixin {
 
         ddstweak$hoveredCompact=ddstweak$findHoveredEffect(effects,mouseX,mouseY);
         int expandedWidth=ddstweak$hoveredCompact>=0?ddstweak$expandedWidth(effects.get(ddstweak$hoveredCompact)):CompactStatusEffectLayout.FRAME_SIZE;
+        if(expandedWidth==CompactStatusEffectLayout.FRAME_SIZE)ddstweak$hoveredCompact=-1;
         CompactStatusEffectsFeature.setBounds(screen,ddstweak$visibleBounds(effects.size(),ddstweak$hoveredCompact,expandedWidth));
         ddstweak$drawCompactEffects(graphics,effects,ddstweak$hoveredCompact,expandedWidth,mouseX,mouseY);
         ci.cancel();
@@ -147,11 +148,14 @@ public abstract class EffectsInInventoryMixin {
         int count=effects.size();
         if(ddstweak$hoveredCompact>=0&&ddstweak$hoveredCompact<count){
             int width=ddstweak$expandedWidth(effects.get(ddstweak$hoveredCompact));
-            CompactStatusEffectBounds expanded=ddstweak$expandedBounds(ddstweak$hoveredCompact,count,width);
-            if(expanded.contains(mouseX,mouseY))return ddstweak$hoveredCompact;
-            for(int i=0;i<count;i++){
-                if(i==ddstweak$hoveredCompact)continue;
-                if(ddstweak$renderFrameBounds(i,count,ddstweak$hoveredCompact,width).contains(mouseX,mouseY))return i;
+            if(width>CompactStatusEffectLayout.FRAME_SIZE){
+                CompactStatusEffectBounds expanded=ddstweak$expandedBounds(ddstweak$hoveredCompact,count,width);
+                if(expanded.contains(mouseX,mouseY))return ddstweak$hoveredCompact;
+                for(int i=0;i<count;i++){
+                    if(i==ddstweak$hoveredCompact)continue;
+                    if(ddstweak$renderFrameBounds(i,count,ddstweak$hoveredCompact,width).contains(mouseX,mouseY))return i;
+                }
+                return -1;
             }
         }
         for(int i=0;i<count;i++)if(ddstweak$baseFrameBounds(i,count).contains(mouseX,mouseY))return i;
@@ -210,7 +214,7 @@ public abstract class EffectsInInventoryMixin {
     private int ddstweak$expandedWidth(MobEffectInstance effect){
         CompactStatusEffectBounds frame=ddstweak$baseFrameBounds(Math.max(0,ddstweak$hoveredCompact),Math.max(1,ddstweak$effectCount));
         int available=CompactStatusEffectsFeature.isLeftSide()?frame.x()+frame.width()-2:MinecraftCompat.guiScaledWidth(minecraft)-frame.x()-2;
-        return Math.max(CompactStatusEffectLayout.FRAME_SIZE,Math.min(ddstweak$desiredExpandedWidth(effect),available));
+        return CompactStatusEffectLayout.fitExpandedWidth(ddstweak$effectCount,ddstweak$hoveredCompact,ddstweak$desiredExpandedWidth(effect),available);
     }
 
     @Unique

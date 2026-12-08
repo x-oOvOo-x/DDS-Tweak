@@ -82,6 +82,18 @@ final class BookScrollNavigationContractTest {
         assertTrue(json.contains("feature.bookscroll.ScribbleLecternScreenMarker"));
     }
 
+    @Test void absentScribbleShortCircuitsBeforeResolvingOptionalAccessor() throws Exception {
+        String handler=read("src/main/java/ddstweak/mixin/feature/bookscroll/BookScrollContainerEventHandlerMixin.java");
+
+        // The RHS of && must not execute without Scribble. @Pseudo alone is insufficient.
+        assertTrue(java.util.regex.Pattern.compile(
+                "if\\s*\\(\\s*FabricLoader\\.getInstance\\(\\)\\.isModLoaded\\(\"scribble\"\\)\\s*&&\\s*screen\\s+instanceof\\s+ScribbleBookScreenAccess\\b")
+                .matcher(handler).find());
+        java.util.regex.Matcher references=java.util.regex.Pattern.compile("instanceof\\s+ScribbleBookScreenAccess\\b").matcher(handler);
+        assertTrue(references.find());
+        assertFalse(references.find(),"Every optional type check must be guarded");
+    }
+
     @Test void temporaryRuntimeDiagnosticsAreRemoved() throws Exception {
         String handler=read("src/main/java/ddstweak/mixin/feature/bookscroll/BookScrollContainerEventHandlerMixin.java");
         String json=read("src/main/resources/dds-tweak.mixins.json");

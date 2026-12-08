@@ -12,10 +12,10 @@ final class HappyGhastRidingSpeedContractTest {
         return Files.exists(file)?Files.readString(file):"";
     }
 
-    @Test void configUsesVanillaDefaultAndConservativeRange() throws Exception {
+    @Test void configUsesVanillaDefaultAndExpandedRange() throws Exception {
         String configs=read("src/main/java/ddstweak/config/Configs.java");
         assertTrue(configs.contains("//#if MC >= 12106"));
-        assertTrue(configs.contains("HAPPY_GHAST_RIDING_SPEED_MULTIPLIER=MalilibCompat.decimal(\"happyGhastRidingSpeedMultiplier\",1.0,0.5,2.0,true,TWEAKS_KEY)"));
+        assertTrue(configs.contains("HAPPY_GHAST_RIDING_SPEED_MULTIPLIER=MalilibCompat.decimal(\"happyGhastRidingSpeedMultiplier\",1.0,0.5,12.0,true,TWEAKS_KEY)"));
         assertTrue(configs.contains("NO_COMMAND_CONFIRM,HAPPY_GHAST_RIDING_SPEED_MULTIPLIER"));
     }
 
@@ -43,7 +43,7 @@ final class HappyGhastRidingSpeedContractTest {
         assertTrue(feature.contains("ddstweak$altDown()"));
         assertTrue(feature.contains("vehicle instanceof HappyGhastRidingSpeedTarget&&vehicle.getControllingPassenger()==player"));
         assertTrue(feature.contains("current+steps*STEP"));
-        assertTrue(feature.contains("MIN=0.5D,MAX=2.0D,STEP=0.1D"));
+        assertTrue(feature.contains("MIN=0.5D,MAX=12.0D,STEP=0.1D"));
         assertTrue(feature.contains("Component.translatable(\"dds-tweak.happy_ghast.riding_speed\""));
         assertTrue(feature.contains("player.displayClientMessage(message,true)"));
         assertTrue(feature.contains("//$$ player.sendOverlayMessage(message)"));

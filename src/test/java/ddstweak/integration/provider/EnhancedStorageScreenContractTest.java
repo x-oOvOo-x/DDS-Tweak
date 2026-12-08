@@ -38,12 +38,16 @@ final class EnhancedStorageScreenContractTest {
         }
     }
 
-    @Test void genericStorageReplacementRemainsExplicitlyBoundToEnhancedUi()throws IOException{
+    @Test void unrecognizedStorageKeepsNativeScreenAtOpenAndOnLateUpgrade()throws IOException{
         String mixin=read("ddstweak/mixin/fakeplayer/MenuScreensMixin.java");
+        String coordinator=read("ddstweak/integration/provider/ProviderPlayerInventoryScreenCoordinator.java");
         assertTrue(mixin.contains("Configs.Tweaks.ENHANCED_INVENTORY_GUI.getBooleanValue()"));
-        assertTrue(mixin.contains("new EnhancedStorageScreen"));
-        assertTrue(mixin.contains("MenuType.GENERIC_9x6"));
-        assertTrue(mixin.contains("MenuType.GENERIC_9x3"));
-        assertTrue(mixin.contains("MenuType.SHULKER_BOX"));
+        int guard=mixin.indexOf("if(org==null||org.kind()!=OrgPlayerInventoryOpenIntent.Kind.INVENTORY)return;");
+        int replacement=mixin.indexOf("new EnhancedStorageScreen");
+        assertTrue(guard>=0&&guard<replacement,"Only matched Org inventory sessions may stage a storage screen");
+        assertFalse(mixin.contains("MenuType.SHULKER_BOX"),"Native shulker screens must not be replaced");
+        assertTrue(coordinator.contains("if(context==null)return false;"));
+        assertFalse(coordinator.contains("tryUpgradeStorage("),"Tick must not reintroduce generic replacement");
+        assertTrue(coordinator.contains("new EnhancedStorageScreen(menu,"),"Recognized Provider Ender storage remains supported");
     }
 }
