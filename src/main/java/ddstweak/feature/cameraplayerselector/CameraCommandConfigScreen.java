@@ -175,7 +175,7 @@ final class CameraCommandConfigScreen extends Screen {
         for(int i=0;i<fields.length;i++){
             int index=i-fieldOffset();
             boolean enabled=index>=0&&index<visible.length;
-            fields[i].visible=enabled;
+            MinecraftCompat.setWidgetVisible(fields[i],enabled);
             fields[i].active=enabled;
             fields[i].setValue(enabled?selected().get(visible[index]):"");
         }
@@ -186,12 +186,12 @@ final class CameraCommandConfigScreen extends Screen {
             CameraOptionStyle.update(categoryButtons[i],tab.ordinal()==i,true);
         boolean cameraTab=tab==Tab.CAMERA;
         for(int i=0;i<modeButtons.length;i++){
-            modeButtons[i].visible=cameraTab;
+            MinecraftCompat.setWidgetVisible(modeButtons[i],cameraTab);
             CameraOptionStyle.update(modeButtons[i],cameraTab&&selected().mode==
                     (i==0?CameraCommandProfile.Mode.TOGGLE:CameraCommandProfile.Mode.SEPARATE),cameraTab);
         }
-        if(resetButton!=null)resetButton.visible=global;
-        if(restoreButton!=null)restoreButton.visible=!global;
+        if(resetButton!=null)MinecraftCompat.setWidgetVisible(resetButton,global);
+        if(restoreButton!=null)MinecraftCompat.setWidgetVisible(restoreButton,!global);
         refreshing=false;
     }
     private static CameraCommandProfile.Action[] category(Tab value){
@@ -311,7 +311,10 @@ final class CameraCommandConfigScreen extends Screen {
         //#endif
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics){super.extractBackground(graphics);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics){int mouseX=graphics.mouseX(),mouseY=graphics.mouseY();drawBase(graphics);ScreenRenderCompat.withExtractorMouse(graphics,syncOptionHover(mouseX,mouseY),mouseY,()->super.extractRenderState(graphics));drawOverlay(graphics,mouseX,mouseY);}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){super.extractBackground(graphics,mouseX,mouseY,partialTick);}
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){drawBase(graphics);super.extractRenderState(graphics,syncOptionHover(mouseX,mouseY),mouseY,partialTick);drawOverlay(graphics,mouseX,mouseY);}
     //#elseif MC >= 12002

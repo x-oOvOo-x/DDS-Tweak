@@ -27,7 +27,7 @@ final class DisableAutoSleepChatContractTest {
         assertTrue(mixin.contains("new QuietInBedChatScreen()"));
         assertTrue(quiet.contains("extends InBedChatScreen"));
         assertTrue(quiet.contains("this.input.active=false"));
-        assertTrue(quiet.contains("this.input.visible=false"));
+        assertTrue(quiet.contains("MinecraftCompat.setWidgetVisible(this.input,false)"));
         assertTrue(quiet.contains("keyChat.matches"));
         assertTrue(quiet.contains("InBedChatScreen::new"));
         assertTrue(quiet.contains("new InBedChatScreen()"));

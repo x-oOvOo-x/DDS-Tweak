@@ -14,7 +14,7 @@ final class CarpetRuleSdfIconContractTest {
     }
 
     @Test void selectedAccentsUseTheSame26xGpuMaskAsTheirForeground() throws Exception {
-        String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
+        String style=read("src/main/java/ddstweak/gui/DdsManagerUiStyle.java");
         assertTrue(style.contains("SdfRoundedRectRenderer.leftAccent(g,left,top,right,top+height,radius,shift,ACCENT)"));
         assertFalse(style.contains("ScreenRenderCompat.beginScissor(g,left-shift,top,left,top+height)"));
         String sdf=read("src/main/java/ddstweak/gui/SdfRoundedRectRenderer.java");
@@ -30,7 +30,7 @@ final class CarpetRuleSdfIconContractTest {
     }
 
     @Test void halfPixelSelectionRadiusIsIdenticalInBothShaderPipelines() throws Exception {
-        String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
+        String style=read("src/main/java/ddstweak/gui/DdsManagerUiStyle.java");
         assertTrue(style.contains("selected?7.5f:7.0f"));
         assertTrue(style.contains("float radius,int shift"));
         String modern=read("src/main/java/ddstweak/gui/SdfRoundedRectRenderer.java");
@@ -49,18 +49,20 @@ final class CarpetRuleSdfIconContractTest {
         assertTrue(presentation.contains("owner.hoveredFavoriteRule=entry;"));
         assertTrue(main.contains("else if(hoveredFavoriteRule!=null)"));
         assertTrue(presentation.contains("if(hover&&owner.mouseX<controlLeft)owner.hoveredRule=entry;"));
-        assertTrue(main.contains("tr(\"dds-tweak.carpet_rules.default_left_hint\")"));
-        assertTrue(main.contains("tr(\"dds-tweak.carpet_rules.default_right_hint\")"));
-        // Normalize line endings: Windows checkouts may use CRLF, not LF.
-        assertTrue(main.replace("\r\n", "\n").contains(
-                "tr(\"dds-tweak.carpet_rules.default_right_hint\"),\n                        \" \""));
+        String leftHint = "MouseButtonHint.LEFT.label(MinecraftCompat.translatable(\"dds-tweak.carpet_rules.default_left_hint\"))";
+        String rightHint = "MouseButtonHint.RIGHT.label(MinecraftCompat.translatable(\"dds-tweak.carpet_rules.default_right_hint\"))";
+        String hintOrder = java.util.regex.Pattern.quote(leftHint) + "\\s*,\\s*"
+                + java.util.regex.Pattern.quote(rightHint) + "\\s*,\\s*"
+                + java.util.regex.Pattern.quote("MinecraftCompat.literal(\" \")");
+        assertTrue(java.util.regex.Pattern.compile(hintOrder).matcher(main).find(),
+                "Default controls show left and right gestures in order, followed by a spacer");
         String preset=read("src/main/java/ddstweak/feature/carpetrules/CarpetRulePresetScreen.java");
         assertTrue(preset.contains("tooltipRule=null;"));
         assertTrue(preset.contains("hoveredRemoveRule=true;"));
     }
 
     @Test void downAndRightArrowsShareGpuSdfAndRetainOldPixelFallback() throws Exception {
-        String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
+        String style=read("src/main/java/ddstweak/gui/DdsManagerUiStyle.java");
         String sdf=read("src/main/java/ddstweak/gui/SdfRoundedRectRenderer.java");
         String legacy=read("src/main/java/ddstweak/gui/LegacyGpuSdfRenderer.java");
         assertTrue(style.contains("SdfRoundedRectRenderer.triangle(g,x,y,x+8,y+4,false,color)"));
@@ -87,7 +89,7 @@ final class CarpetRuleSdfIconContractTest {
         assertTrue(renderer.contains("if(mask[row+steps-1]!=16)"));
         assertTrue(renderer.contains("private static int cornerCoverage(float radius,"));
         String style=read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
-        assertTrue(style.contains("if(selected)selectedAccent(g,left,top,right,height,radius,SELECTION_BACKING_SHIFT)"));
+        assertTrue(read("src/main/java/ddstweak/gui/DdsManagerUiStyle.java").contains("if(selected)selectedAccent(g,left,top,right,height,radius,SELECTION_BACKING_SHIFT)"));
         assertTrue(style.contains("MaLiLibIcons.SEARCH"));
         assertTrue(style.contains("ScreenRenderCompat.blit(g,icon.getTexture(),iconX,iconY,"));
     }
@@ -194,7 +196,7 @@ final class CarpetRuleSdfIconContractTest {
         assertTrue(presets.contains("positionWidget(deleteNameButton,deleteButtonX(),y+4)"));
         assertTrue(presets.contains("positionWidget(cancelNameButton,x+4,y+52)"));
         assertTrue(presets.contains("positionWidget(saveNameButton,x+8+bw,y+52)"));
-        assertTrue(presets.contains("if(!renaming||!deleteNameButton.visible)return;"));
+        assertTrue(presets.contains("if(!renaming||!MinecraftCompat.isWidgetVisible(deleteNameButton))return;"));
         assertTrue(presets.contains("tr(\"dds-tweak.carpet_rules.plans.shift_delete_hint\")"));
         assertFalse(presets.contains("text(g,fit(tr(\"dds-tweak.carpet_rules.plans.shift_delete_hint\")"));
         assertTrue(presets.contains("renderListTooltip(null);"));

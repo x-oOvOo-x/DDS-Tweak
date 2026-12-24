@@ -49,6 +49,42 @@ public final class DdsTweakMixinConfigPlugin implements IMixinConfigPlugin {
             String game=FabricLoader.getInstance().getModContainer("minecraft").map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
             return !FabricLoader.getInstance().isModLoaded("carpet")&&!game.startsWith("1.14.")&&!game.startsWith("1.15.")&&!game.startsWith("1.16.")&&!game.startsWith("1.17.")&&!game.startsWith("1.18.")&&!game.startsWith("1.19.")&&!game.startsWith("1.20.1");
         }
+        if(mixinClassName.equals("ddstweak.mixin.integration.tweakeroo.TweakerooFlyDecelerationMixin")){
+            String minecraftVersion=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(mod->mod.getMetadata().getVersion().getFriendlyString()).orElse("");
+            return FabricLoader.getInstance().isModLoaded("tweakeroo")
+                    && (minecraftVersion.startsWith("1.21.") || minecraftVersion.startsWith("26."));
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.feature.printerqcamute.")){
+            String game=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            return ddstweak.feature.printerqcamute.PrinterQcaSoundPolicy.supportsGameVersion(game)
+                    &&FabricLoader.getInstance().isModLoaded("litematica-printer");
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.printer.")){
+            String game=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            return (game.startsWith("1.21.")||game.startsWith("26."))
+                    &&FabricLoader.getInstance().isModLoaded("litematica-printer");
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.easyplacefix.")){
+            String game=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            String fixVersion=FabricLoader.getInstance().getModContainer("easyplacefix")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            boolean legacyFixVersion=fixVersion.equals("0.6.5")||fixVersion.equals("0.6.6");
+            return ((game.equals("26.1.2")||game.equals("26.2"))&&legacyFixVersion)
+                    ||(game.equals("26.3")&&fixVersion.equals("0.6.7"));
+        }
+        if(mixinClassName.endsWith(".WorldUtilsMaterialSupplyMixin")){
+            String game=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            boolean supportedGame=game.equals("1.21.11")||game.equals("26.1.2")
+                    ||game.equals("26.2")||game.equals("26.3")||is264LitematicaCandidate(game);
+            return FabricLoader.getInstance().isModLoaded("litematica")&&supportedGame;
+        }
+        // Schematic replacement and SMS use independent version gates.
+        // 投影替换和 SMS 使用独立的版本门禁。
         if(mixinClassName.startsWith("ddstweak.mixin.integration.litematica.")){
             //#if MC >= 12111
             return ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported();
@@ -56,11 +92,43 @@ public final class DdsTweakMixinConfigPlugin implements IMixinConfigPlugin {
             //$$ return false;
             //#endif
         }
-        if(mixinClassName.equals("ddstweak.mixin.integration.tweakeroo.TweakerooFlyDecelerationMixin")){
-            String minecraftVersion=FabricLoader.getInstance().getModContainer("minecraft")
-                    .map(mod->mod.getMetadata().getVersion().getFriendlyString()).orElse("");
-            return FabricLoader.getInstance().isModLoaded("tweakeroo")
-                    && (minecraftVersion.startsWith("1.21.") || minecraftVersion.startsWith("26."));
+        if(mixinClassName.endsWith(".schematicinventory.MiniHudMaterialHighlightMixin")){
+            //#if MC >= 12111
+            return FabricLoader.getInstance().isModLoaded("minihud")
+                    && ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported();
+            //#else
+            //$$ return false;
+            //#endif
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.schematicinventory.")
+                &&(mixinClassName.endsWith("MaterialListPlacementAccessor")
+                ||mixinClassName.endsWith("InventoryMainMenuMixin")
+                ||mixinClassName.endsWith("GuiMaterialListMixin")
+                ||mixinClassName.endsWith("MaterialInventoryRowMixin")
+                ||mixinClassName.endsWith("MaterialListEntryMixin")
+                ||mixinClassName.endsWith("MaterialListBaseMixin")
+                ||mixinClassName.endsWith("MaterialListHudRendererMixin")
+                ||mixinClassName.endsWith("ContainerScreenMaterialHighlightMixin")
+                ||mixinClassName.endsWith("ServerPlayerMenuObservationMixin"))){
+            //#if MC >= 12111
+            return ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported();
+            //#else
+            //$$ return false;
+            //#endif
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.schematicinventory.")){
+            //#if MC >= 12111
+            return true;
+            //#else
+            //$$ return false;
+            //#endif
+        }
+        if(mixinClassName.startsWith("ddstweak.mixin.integration.litematicasms.")){
+            String game=FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
+            return FabricLoader.getInstance().isModLoaded("litematica")
+                    &&(is264Game(game)?is264LitematicaCandidate(game)
+                    :game.startsWith("1.21.")||game.startsWith("26."));
         }
         if(mixinClassName.startsWith("ddstweak.mixin.integration.ommc.")){
             boolean modern=mixinClassName.contains("Modern");
@@ -74,8 +142,18 @@ public final class DdsTweakMixinConfigPlugin implements IMixinConfigPlugin {
         if(mixinClassName.endsWith(".qca.LegacyCreativeScreenInputMixin")){String mc=FabricLoader.getInstance().getModContainer("minecraft").map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");if(!(mc.startsWith("1.14.")||mc.startsWith("1.15.")||mc.startsWith("1.16.")))return false;}if(mixinClassName.contains(".feature.locatorheads.")){
         String game=FabricLoader.getInstance().getModContainer("minecraft").map(m->m.getMetadata().getVersion().getFriendlyString()).orElse("");
         if(FabricLoader.getInstance().isModLoaded("locator-heads")||
-                !(game.equals("1.21.8")||game.equals("1.21.9")||game.equals("1.21.10")||game.equals("1.21.11")||game.equals("26.1.2")||game.equals("26.2")||game.equals("26.3")))return false;
+                !(game.equals("1.21.8")||game.equals("1.21.9")||game.equals("1.21.10")||game.equals("1.21.11")||game.equals("26.1.2")||game.equals("26.2")||game.equals("26.3")||is264Game(game)))return false;
     }DdsLocalOwnershipDecision d=DdsLocalOwnershipResolver.current();if(d.disableTweakCodecMixins()&&CODEC_MIXINS.contains(mixinClassName))return false;if(mixinClassName.startsWith(DDS_FEATURE_PREFIX)&&(mixinClassName.contains(".qca.")||mixinClassName.contains(".undoredo.")))return d.tweakOwnsFeatureClient();return true;}
+    private static boolean is264Game(String game){
+        return "26.4".equals(game)||"26.4.1".equals(game);
+    }
+    private static boolean is264LitematicaCandidate(String game){
+        if(!is264Game(game))return false;
+        String expected="26.4.1".equals(game)?"0.30.2":"0.30.0";
+        return FabricLoader.getInstance().getModContainer("litematica")
+                .map(mod->expected.equals(mod.getMetadata().getVersion().getFriendlyString()))
+                .orElse(false);
+    }
     @Override public void acceptTargets(Set<String> myTargets,Set<String> otherTargets){}
     @Override public List<String> getMixins(){return null;}
     @Override public void preApply(String targetClassName,ClassNode targetClass,String mixinClassName,IMixinInfo mixinInfo){}

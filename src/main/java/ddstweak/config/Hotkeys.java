@@ -24,8 +24,15 @@ public final class Hotkeys {
     public static final ConfigHotkey FAKE_PLAYER_DISTANCE=MalilibCompat.hotkey("fakePlayerDistance","",KEY);
     public static final ConfigHotkey FAKE_PLAYER_RANGE_PREVIEW=new ConfigHotkey("fakePlayerRangePreview","",
             fi.dy.masa.malilib.hotkeys.KeybindSettings.PRESS_ALLOWEXTRA).apply(KEY);
+    public static final ConfigHotkey MATERIAL_SELECTION_MODE=MalilibCompat.hotkey("materialSupplySelectionMode","",KEY);
     public static final ConfigHotkey INSPECT_REDSTONE_TARGET=MalilibCompat.hotkey("inspectRedstoneTarget","",KEY);
     public static final ConfigHotkey RESCAN_REDSTONE=MalilibCompat.hotkey("rescanRedstone","",KEY);
+    public static final ConfigHotkey OPEN_MATERIAL_MANAGER=MalilibCompat.hotkey("openMaterialSupplyManager","",KEY);
+    public static final ConfigHotkey MATERIAL_ADD_CONTAINER=MalilibCompat.hotkey("materialSupplyAddContainer","",KEY);
+    //#endif
+    //#if MC >= 12111
+    public static final ConfigHotkey SCHEMATIC_INVENTORY_FOCUS=MalilibCompat.hotkey("schematicInventoryFocus","LEFT_ALT,F",KEY);
+    public static final ConfigHotkey SCHEMATIC_INVENTORY_REFRESH=MalilibCompat.hotkey("schematicInventoryRefresh","LEFT_ALT,H",KEY);
     //#endif
     public static final List<ConfigHotkey> HOTKEY_LIST=ImmutableList.of(OPEN_CONFIG_SCREEN,OPEN_CARPET_RULE_MANAGER,
             //#if MC >= 11601
@@ -33,7 +40,10 @@ public final class Hotkeys {
             //#endif
             CLICK_THROUGH_FOREGROUND,DDS_UNDO,DDS_REDO,EDIT_CREATIVE_CLEAR_SLOTS
             //#if MC >= 12111
-            ,FAKE_PLAYER_DISTANCE,FAKE_PLAYER_RANGE_PREVIEW,INSPECT_REDSTONE_TARGET,RESCAN_REDSTONE
+            ,OPEN_MATERIAL_MANAGER,MATERIAL_ADD_CONTAINER,MATERIAL_SELECTION_MODE,FAKE_PLAYER_DISTANCE,FAKE_PLAYER_RANGE_PREVIEW,INSPECT_REDSTONE_TARGET,RESCAN_REDSTONE
+            //#endif
+            //#if MC >= 12111
+            ,SCHEMATIC_INVENTORY_FOCUS,SCHEMATIC_INVENTORY_REFRESH
             //#endif
     );
     private Hotkeys(){}

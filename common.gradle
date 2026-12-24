@@ -17,6 +17,11 @@ final def unavailableJavaPrefixes = unavailableVersionFeatures.collectMany { fea
     (feature.javaPrefixes ?: []).collect { it.toString() }
 }
 
+// Individual adapters may have a narrower implementation boundary than their feature.
+final def unavailableAdapterMixins = (versionCapabilityContract.features ?: []).collectMany { feature ->
+    (feature.mixinMinMcVersionCodes ?: [:]).findAll { name, min -> mcVersion < (min as int) }.keySet().toList()
+}
+
 apply plugin: 'maven-publish'
 apply plugin: unobfuscated ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
 
@@ -63,7 +68,9 @@ final def modMenuVersions = [
         '1.21.11': '17.0.1',
         '26.1.2': '18.0.2',
         '26.2': '20.0.3',
-        '26.3': '21.0.0'
+        '26.3': '21.0.0',
+        '26.4': '22.0.0-rc.1',
+        '26.4.1': '22.0.0-rc.3'
 ]
 final String modMenuCoordinate = mcVersion == 1_14_04
         ? 'maven.modrinth:modmenu:leKKCpqK'
@@ -91,7 +98,16 @@ dependencies {
             '26.2': 'awNX9q5c',   // 0.28.6
             '26.3': 'fEqsesPK'    // 0.29.0
     ]
-    if (mcVersion >= 1_21_11) {
+    if (mcVersion == 26_04_01) {
+        // 26.4.1 released API endpoints; optional integrations remain compile-only.
+        add('compileOnly', 'maven.modrinth:bEpr0Arc:DjCTpnTQ').transitive = false
+        add('compileOnly', 'maven.modrinth:JygyCSA4:6NUuMFBF').transitive = false
+    } else if (mcVersion == 26_04_00) {
+        // Exact game-specific upstream Maven publication; avoid ambiguous Modrinth version names.
+        add('compileOnly', 'fi.dy.masa.litematica:litematica-fabric-26.4:0.30.0').transitive = false
+        // Optional Item Scroller 0.34.0 (26.4 Fabric), pinned by published Modrinth version ID.
+        add('compileOnly', 'maven.modrinth:JygyCSA4:YakeJHcW').transitive = false
+    } else if (mcVersion >= 1_21_11) {
         def versionId = litematicaVersionIds[project.minecraft_version]
         if (versionId == null) throw new GradleException("No reviewed Litematica API for Minecraft ${project.minecraft_version}")
         def litematicaApi = add(unobfuscated ? 'compileOnly' : 'modCompileOnly', "maven.modrinth:bEpr0Arc:${versionId}")
@@ -146,6 +162,11 @@ sourceSets {
     main {
         java {
             unavailableJavaPrefixes.each { prefix -> exclude "${prefix}**" }
+            unavailableAdapterMixins.each { mixin -> exclude "ddstweak/mixin/${mixin.replace('.', '/')}.java" }
+            if (mcVersion < 26_04_00) exclude 'ddstweak/mixin/network/CommandBoxAccessor.java'
+            if (mcVersion < 26_04_00) exclude 'ddstweak/mixin/feature/silentautoeat/InventoryPortraitScopeMixin.java'
+            if (mcVersion < 26_04_00) exclude 'ddstweak/mixin/gui/GuiGraphicsExtractorMouseAccessor.java'
+            if (mcVersion < 26_04_00) exclude 'ddstweak/mixin/gui/GuiGraphicsExtractorStateAccessor.java'
             if (mcVersion < 1_15_02 || mcVersion > 1_21_11) exclude 'ddstweak/mixin/feature/portals/EndPortalSideHeightMixin.java'
             if (mcVersion != 1_14_04) exclude 'ddstweak/mixin/feature/portals/LegacyEndPortalSideHeightMixin.java'
             if (mcVersion < 1_14_04 || mcVersion >= 1_21_05) exclude 'ddstweak/mixin/feature/portals/LegacyPortalBlockModelAccessor.java'
@@ -176,7 +197,8 @@ if (canonicalTarget) {
     }
 }
 
-final def resourcePackFormat = mcVersion >= 26_03_00 ? [97, 1]
+final def resourcePackFormat = mcVersion >= 26_04_00 ? [104, 0]
+        : mcVersion >= 26_03_00 ? [97, 1]
         : mcVersion >= 26_02_00 ? 88
         : mcVersion >= 26_01_02 ? 84
         : mcVersion >= 1_21_11 ? 75
@@ -198,7 +220,9 @@ final def resourcePackFormat = mcVersion >= 26_03_00 ? [97, 1]
         : mcVersion >= 1_17_00 ? 7
         : mcVersion >= 1_16_02 ? 6
         : mcVersion >= 1_15_00 ? 5 : 4
-final def resourcePackMinFormat = mcVersion >= 26_03_00 ? [97, 0] : mcVersion == 1_21_08 ? 63 : resourcePackFormat
+final def resourcePackMinFormat = mcVersion >= 26_04_00 ? [104, 0]
+        : mcVersion >= 26_03_00 ? [97, 0]
+        : mcVersion == 1_21_08 ? 63 : resourcePackFormat
 
 processResources {
     // Identify the actual checked-out source, including PR merge builds.
@@ -226,6 +250,7 @@ processResources {
             mixin_compatibility: "JAVA_${javaLevel}",
     ]
     inputs.properties(props)
+    inputs.file(rootProject.file('config/version-capability-boundaries.json'))
     filesMatching('fabric.mod.json') { expand(props) }
     filesMatching('dds-tweak.mixins.json') { expand(props) }
     doLast {
@@ -255,6 +280,10 @@ processResources {
         }
 
         def unavailable = [] as Set
+        if (mcVersion < 26_04_00) unavailable.add('network.CommandBoxAccessor')
+        if (mcVersion < 26_04_00) unavailable.add('feature.silentautoeat.InventoryPortraitScopeMixin')
+        if (mcVersion < 26_04_00) unavailable.add('gui.GuiGraphicsExtractorMouseAccessor')
+        if (mcVersion < 26_04_00) unavailable.add('gui.GuiGraphicsExtractorStateAccessor')
         if (mcVersion < 26_01_02 || mcVersion >= 26_03_00) {
             unavailable.addAll(['gui.SdfGuiRenderStateMixin', 'gui.RenderPipelinesAccess'])
             new File(destinationDir, 'assets/dds-tweak/shaders/core/rounded_rect_legacy.vsh').delete()
@@ -267,6 +296,28 @@ processResources {
         unavailableVersionFeatures.each { feature ->
             unavailable.addAll((feature.mixins ?: []).collect { it.toString() })
         }
+        unavailable.addAll(unavailableAdapterMixins)
+        // These classes are concrete Mixins only on the explicitly supported printer-QCA targets.
+        // Filter the generated config before Mixin parses it; shouldApplyMixin runs too late for inert fallback classes.
+        def printerQcaMuteMixins = [
+                'feature.printerqcamute.PrinterContainerSessionMixin',
+                'feature.printerqcamute.ClientSoundPacketMixin',
+                'feature.printerqcamute.LocalPlayerCloseMixin'
+        ]
+        def printerQcaMuteSupportedVersions = ['1.21.11', '26.1.2', '26.2', '26.3']
+        def mixinFile = new File(destinationDir, 'dds-tweak.mixins.json')
+        def mixinConfig = new JsonSlurper().parse(mixinFile)
+        def configuredPrinterQcaMuteMixins = printerQcaMuteMixins.findAll {
+            (mixinConfig.client ?: []).contains(it)
+        }
+        if (!configuredPrinterQcaMuteMixins.isEmpty()
+                && configuredPrinterQcaMuteMixins != printerQcaMuteMixins) {
+            throw new GradleException("Printer QCA mute Mixin registration is incomplete for ${project.minecraft_version}")
+        }
+        boolean printerQcaMuteSupported = printerQcaMuteSupportedVersions.contains(project.minecraft_version.toString())
+        if (!configuredPrinterQcaMuteMixins.isEmpty() && !printerQcaMuteSupported)
+            unavailable.addAll(printerQcaMuteMixins)
+
         if (mcVersion < 1_15_02 || mcVersion > 1_21_11) unavailable.add('feature.portals.EndPortalSideHeightMixin')
         if (mcVersion != 1_14_04) unavailable.add('feature.portals.LegacyEndPortalSideHeightMixin')
         if (mcVersion < 1_14_04 || mcVersion >= 1_21_05) unavailable.add('feature.portals.LegacyPortalBlockModelAccessor')
@@ -284,13 +335,30 @@ processResources {
         else if (mcVersion < 1_21_02) unavailable.addAll(compactModern)
         else unavailable.addAll(compactLegacy)
         if (!unavailable.isEmpty()) {
-            def mixinFile = new File(destinationDir, 'dds-tweak.mixins.json')
-            def mixinConfig = new JsonSlurper().parse(mixinFile)
             mixinConfig.client = (mixinConfig.client ?: []).findAll { !unavailable.contains(it) }
             mixinFile.setText(JsonOutput.prettyPrint(JsonOutput.toJson(mixinConfig)) + System.lineSeparator(), 'UTF-8')
         }
         // Verify the processed JSON, not only the compiled Mixin source.
-        def generatedMixins = new JsonSlurper().parse(new File(destinationDir, 'dds-tweak.mixins.json'))
+        def generatedMixins = new JsonSlurper().parse(mixinFile)
+        (versionCapabilityContract.features ?: []).each { feature ->
+            (feature.mixinMinMcVersionCodes ?: [:]).each { mixin, min ->
+                if (generatedMixins.client.contains(mixin) != (mcVersion >= (min as int)))
+                    throw new GradleException("Adapter Mixin registration mismatch for ${project.minecraft_version}: ${mixin}")
+            }
+        }
+        if (!configuredPrinterQcaMuteMixins.isEmpty()) {
+            def registeredPrinterQcaMuteMixins = generatedMixins.client.findAll {
+                printerQcaMuteMixins.contains(it)
+            }
+            def expectedPrinterQcaMuteMixins = printerQcaMuteSupported ? printerQcaMuteMixins : []
+            if (registeredPrinterQcaMuteMixins != expectedPrinterQcaMuteMixins) {
+                throw new GradleException("Printer QCA mute Mixin registration mismatch for ${project.minecraft_version}: ${registeredPrinterQcaMuteMixins}")
+            }
+        }
+        if (generatedMixins.client.contains('gui.GuiGraphicsExtractorStateAccessor') != (mcVersion >= 26_04_00))
+            throw new GradleException("GUI extractor ${project.name}: incorrect SDF state accessor registration")
+        if (generatedMixins.client.contains('gui.GuiGraphicsExtractorMouseAccessor') != (mcVersion >= 26_04_00))
+            throw new GradleException("GUI extractor ${project.name}: incorrect mouse accessor registration")
         if (generatedMixins.client.contains('feature.portals.EndPortalSideHeightMixin') != (mcVersion >= 1_15_02 && mcVersion <= 1_21_11))
             throw new GradleException("End Portal ${project.name}: incorrect side-height Mixin registration")
         if (generatedMixins.client.contains('feature.portals.LegacyEndPortalSideHeightMixin') != (mcVersion == 1_14_04))
@@ -795,12 +863,69 @@ tasks.register('verifySilentAutoEatVanillaTargets') {
                         report.v263Resolver)
         }
         if (modern) {
-            if (slots.size() != 1 || tooltips.size() != 1)
-                throw new GradleException('Silent Auto Eat ' + project.name + ': missing/ambiguous modern slot or tooltip method')
-            report.slotStackStores = stores(slots.first())
-            report.tooltipHasItemCalls = invokes(tooltips.first(), 'net/minecraft/world/inventory/Slot', 'hasItem')
-            if (!report.slotStackStores || !report.tooltipHasItemCalls)
-                throw new GradleException('Silent Auto Eat ' + project.name + ': missing ItemStack STORE or Slot.hasItem in modern container render path')
+            if (mcVersion >= 26_04_00) {
+                // 26.4 draws slots and their tooltips in SlotWidget, not AbstractContainerScreen.
+                // Check every required invocation independently instead of treating a single hit as success.
+                def widget = loadClass('net/minecraft/client/gui/components/inventory/SlotWidget.class')
+                String slotOwner = 'net/minecraft/world/inventory/Slot'
+                String providerOwner = 'net/minecraft/client/gui/components/inventory/SlotWidget$TooltipProvider'
+                String stackDesc = '()Lnet/minecraft/world/item/ItemStack;'
+                String tooltipDesc = '(Lnet/minecraft/world/inventory/Slot;)Lnet/minecraft/client/gui/components/Tooltip;'
+                def exactCalls = { method, String owner, String name, String descriptor ->
+                    method.instructions.toArray().count { insn ->
+                        insn instanceof org.objectweb.asm.tree.MethodInsnNode &&
+                                insn.owner == owner && insn.name == name && insn.desc == descriptor
+                    }
+                }
+                def checks = [
+                        [method: 'extractWidgetRenderState', owner: slotOwner, name: 'getItem', desc: stackDesc],
+                        [method: 'showTooltipWithItemInHand', owner: slotOwner, name: 'getItem', desc: stackDesc],
+                        [method: 'extractTooltipForNextRenderPass', owner: slotOwner, name: 'hasItem', desc: '()Z'],
+                        [method: 'updateTooltip', owner: providerOwner, name: 'forSlot', desc: tooltipDesc],
+                        [method: 'updateTooltipNarration', owner: providerOwner, name: 'forSlot', desc: tooltipDesc]
+                ]
+                report.v264WidgetTargets = checks.collect { check ->
+                    def candidates = widget.methods.findAll { it.name == check.method }
+                    [method: check.method, owner: check.owner, target: check.name + check.desc,
+                     candidates: candidates.collect { [descriptor: it.desc, calls: exactCalls(it, check.owner, check.name, check.desc)] }]
+                }
+                def problems = report.v264WidgetTargets.findAll {
+                    it.candidates.count { candidate -> candidate.calls > 0 } != 1
+                }.collect { 'slot widget: ' + it }
+
+                String portraitOwner = 'net/minecraft/client/gui/screens/social/EntityPortraitWidget'
+                String portraitName = 'extractEntityInInventoryFollowsMouse'
+                String portraitDesc = '(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIIFFLnet/minecraft/world/entity/Entity;)V'
+                String graphicsOwner = 'net/minecraft/client/gui/GuiGraphicsExtractor'
+                String entityDesc = '(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FLorg/joml/Vector3fc;Lorg/joml/Quaternionfc;Lorg/joml/Quaternionfc;IIII)V'
+                def inventory = loadClass('net/minecraft/client/gui/screens/inventory/InventoryScreen.class')
+                def backgrounds = inventory.methods.findAll { it.name == 'extractBackground' }
+                report.v264InventoryPortraitEntry = backgrounds.collect {
+                    [descriptor: it.desc, calls: exactCalls(it, portraitOwner, portraitName, portraitDesc)]
+                }
+                if (report.v264InventoryPortraitEntry.count { it.calls == 1 } != 1)
+                    problems << 'inventory portrait invocation missing/ambiguous'
+                def portrait = loadClass(portraitOwner + '.class')
+                report.v264PortraitConsumers = portrait.methods.collect {
+                    [method: it.name, descriptor: it.desc, calls: exactCalls(it, graphicsOwner, 'entity', entityDesc)]
+                }.findAll { it.calls > 0 }
+                if (report.v264PortraitConsumers.isEmpty())
+                    problems << 'native portrait does not consume GuiGraphicsExtractor.entity render state'
+                def graphics = loadClass(graphicsOwner + '.class')
+                if (graphics.methods.count { it.name == 'entity' && it.desc == entityDesc } != 1)
+                    problems << 'entity render state injection target missing/ambiguous'
+
+                logger.lifecycle('Silent Auto Eat 26.4 SlotWidget and portrait audit: ' + report)
+                if (!problems.isEmpty())
+                    throw new GradleException('Silent Auto Eat 26.4: ' + problems)
+            } else {
+                if (slots.size() != 1 || tooltips.size() != 1)
+                    throw new GradleException('Silent Auto Eat ' + project.name + ': missing/ambiguous modern slot or tooltip method')
+                report.slotStackStores = stores(slots.first())
+                report.tooltipHasItemCalls = invokes(tooltips.first(), 'net/minecraft/world/inventory/Slot', 'hasItem')
+                if (!report.slotStackStores || !report.tooltipHasItemCalls)
+                    throw new GradleException('Silent Auto Eat ' + project.name + ': missing ItemStack STORE or Slot.hasItem in modern container render path')
+            }
             def hud = loadClass(mcVersion >= 26_02_00
                     ? 'net/minecraft/client/gui/Hud.class'
                     : 'net/minecraft/client/gui/Gui.class')
@@ -869,5 +994,461 @@ tasks.register('verifySilentAutoEatVanillaTargets') {
         out.parentFile.mkdirs()
         out.setText(JsonOutput.prettyPrint(JsonOutput.toJson(report)) + System.lineSeparator(), 'UTF-8')
         logger.lifecycle('Silent Auto Eat vanilla target audit ' + project.name + ': ' + report)
+    }
+}
+
+if (mcVersion >= 26_04_00) {
+    tasks.named('compileJava', JavaCompile).configure {
+        options.compilerArgs.addAll(['-Xmaxerrs', '1000', '-Xdiags:verbose'])
+    }
+    tasks.register('audit264ResolvedApi') {
+        group = 'verification'
+        doLast {
+            def classes = [
+                    'net.minecraft.client.gui.GuiGraphicsExtractor',
+                    'net.minecraft.client.gui.GuiPipeline',
+                    'net.minecraft.client.gui.components.AbstractWidget',
+                    'net.minecraft.client.gui.components.AbstractSliderButton',
+                    'net.minecraft.client.gui.components.PlayerTabOverlay',
+                    'net.minecraft.client.gui.screens.inventory.InventoryScreen',
+                    'net.minecraft.client.gui.components.inventory.SlotWidget',
+                    'net.minecraft.client.gui.components.inventory.SlotWidget$TooltipProvider',
+                    'net.minecraft.client.gui.screens.social.EntityPortraitWidget',
+                    'net.minecraft.client.gui.Hud',
+                    'net.minecraft.client.multiplayer.ClientPacketListener',
+                    'net.minecraft.commands.Commands',
+                    'net.minecraft.commands.CommandBox',
+                    'net.minecraft.commands.SuggestionBox',
+                    'net.minecraft.commands.SuggestionBox$Result',
+                    'net.minecraft.client.gui.components.CommandSuggestions',
+                    'net.minecraft.client.gui.components.CommandSuggestions$SuggestionsList',
+                    'net.minecraft.client.gui.screens.ChatScreen',
+                    'net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket',
+                    'net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket',
+                    'net.minecraft.network.protocol.common.custom.CustomPacketPayload',
+                    'net.minecraft.server.network.ServerGamePacketListenerImpl',
+                    'net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl',
+                    'net.minecraft.client.renderer.entity.EntityRenderDispatcher',
+                    'net.minecraft.client.renderer.entity.EntityRenderer',
+                    'net.minecraft.client.renderer.entity.state.LivingEntityRenderState',
+                    'net.minecraft.client.gui.contextualbar.ExperienceBar',
+                    'net.minecraft.client.sounds.SoundEventListener',
+                    'net.minecraft.client.resources.sounds.SimpleSoundInstance',
+                    'net.minecraft.client.gui.contextualbar.LocatorBar',
+                    'net.minecraft.client.gui.screens.inventory.EffectsInInventory',
+                    'net.minecraft.client.renderer.texture.TextureManager',
+                    'net.minecraft.client.renderer.texture.TextureResources',
+                    'net.minecraft.client.renderer.texture.ExternalTextureProvider',
+                    'net.minecraft.client.renderer.texture.SkinTextureDownloader',
+                    'net.minecraft.client.gui.screens.inventory.AbstractContainerScreen',
+                    'fi.dy.masa.malilib.gui.GuiBase',
+                    'fi.dy.masa.malilib.gui.widgets.WidgetConfigOption',
+                    'fi.dy.masa.malilib.render.GuiContext',
+                    'fi.dy.masa.litematica.util.ToolUtils',
+                    'fi.dy.masa.litematica.data.EntityDataManager',
+                    'fi.dy.masa.litematica.util.WorldUtils',
+                    'fi.dy.masa.litematica.util.EasyPlaceUtils'
+            ]
+            def javap = java.util.spi.ToolProvider.findFirst('javap').orElseThrow()
+            def writer = new StringWriter()
+            def printer = new PrintWriter(writer)
+            def classpath = tasks.named('compileJava').get().classpath.asPath
+            def failed = classes.findAll { name ->
+                def options = ['-p', '-s', '-classpath', classpath]
+                if (name.endsWith('.LocatorBar') || name.endsWith('.ExperienceBar') || name.endsWith('.EffectsInInventory') || name.endsWith('.SkinTextureDownloader') || name.endsWith('.InventoryScreen') || name.endsWith('.SlotWidget') || name.endsWith('.EntityPortraitWidget') || name.endsWith('.PlayerTabOverlay') ||
+                        name.contains('CommandSuggestions') || name.contains('SuggestionBox') || name.endsWith('.ChatScreen') ||
+                        name.endsWith('.ClientboundCustomPayloadPacket') || name.endsWith('.ServerboundCustomPayloadPacket') ||
+                        name.endsWith('.CustomPacketPayload') || name.endsWith('.ClientCommonPacketListenerImpl') ||
+                        name.endsWith('.ClientPacketListener') || name.endsWith('.ServerGamePacketListenerImpl')) options.add('-c')
+                javap.run(printer, printer, (options + [name]) as String[]) != 0
+            }
+            printer.flush()
+            def report = layout.buildDirectory.file('reports/api-26.4.txt').get().asFile
+            report.parentFile.mkdirs()
+            report.setText(writer.toString(), 'UTF-8')
+            logger.lifecycle(writer.toString())
+            if (!failed.isEmpty()) throw new GradleException('26.4 API inspection failed for: ' + failed)
+        }
+    }
+}
+
+if (mcVersion >= 26_04_00) {
+    tasks.register('verify264IntegrationTargets') {
+        group = 'verification'
+        dependsOn tasks.named('compileJava')
+        doLast {
+            def jars = tasks.named('compileJava').get().classpath.files.findAll { it.isFile() && it.name.endsWith('.jar') }
+            def loadFrom = { Collection sourceJars, String owner ->
+                String entry = owner + '.class'
+                def matches = sourceJars.findAll { jar ->
+                    new java.util.zip.ZipFile(jar).withCloseable { zip -> zip.getEntry(entry) != null }
+                }
+                if (matches.size() != 1) throw new GradleException("26.4 integration class missing/ambiguous: " + owner)
+                def node = new org.objectweb.asm.tree.ClassNode()
+                new java.util.zip.ZipFile(matches.first()).withCloseable { zip ->
+                    zip.getInputStream(zip.getEntry(entry)).withCloseable { input ->
+                        new org.objectweb.asm.ClassReader(input).accept(node, 0)
+                    }
+                }
+                node
+            }
+            def load = { String owner -> loadFrom(jars, owner) }
+            def checks = []
+            def requireMethod = { node, String name, String desc ->
+                def methods = node.methods.findAll { it.name == name && it.desc == desc }
+                if (methods.size() != 1) throw new GradleException("26.4 missing/ambiguous integration target " + node.name + "." + name + desc)
+                checks << node.name + "." + name + desc
+                methods.first()
+            }
+            def requireCall = { method, String owner, String name, String desc ->
+                def count = method.instructions.toArray().count {
+                    it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == owner && it.name == name && it.desc == desc
+                }
+                if (count != 1) throw new GradleException("26.4 integration invocation " + method.name + " -> " + owner + "." + name + desc + ": " + count)
+                checks << method.name + " -> " + owner + "." + name + desc
+            }
+            // Mixin's PREPARE phase classifies an interface with any ordinary method
+            // as an interface Mixin, not an accessor. Audit the compiled class, not only source.
+            def output = tasks.named('compileJava').get().destinationDirectory.get().asFile
+            def accessorAnnotations = ['Lorg/spongepowered/asm/mixin/gen/Accessor;', 'Lorg/spongepowered/asm/mixin/gen/Invoker;'] as Set
+            def annotations = { member -> (member.visibleAnnotations ?: []) + (member.invisibleAnnotations ?: []) }
+            def badAccessors = []
+            int accessorCount = 0
+            fileTree(output).matching { include 'ddstweak/mixin/**/*.class' }.each { compiled ->
+                def node = new org.objectweb.asm.tree.ClassNode()
+                new org.objectweb.asm.ClassReader(compiled.bytes).accept(node, 0)
+                if ((node.access & org.objectweb.asm.Opcodes.ACC_INTERFACE) == 0) return
+                if (!annotations(node).any { it.desc == 'Lorg/spongepowered/asm/mixin/Mixin;' }) return
+                def methods = node.methods.findAll { it.name != '<clinit>' }
+                if (!methods.any { method -> annotations(method).any { accessorAnnotations.contains(it.desc) } }) return
+                accessorCount++
+                methods.findAll { method -> !annotations(method).any { accessorAnnotations.contains(it.desc) } }.each { method ->
+                    badAccessors << node.name + '.' + method.name + method.desc
+                }
+            }
+            if (accessorCount == 0 || !badAccessors.isEmpty())
+                throw new GradleException('26.4 accessor Mixin PREPARE contract failed: ' + badAccessors)
+            String textPlateOwner = 'fi/dy/masa/malilib/render/RenderUtils'
+            String textPlateDesc = '(Ljava/util/List;Lfi/dy/masa/malilib/util/position/Vec3d;FZLfi/dy/masa/malilib/util/text/TextAlignment;)V'
+            requireMethod(load(textPlateOwner), 'scheduleTextPlate', textPlateDesc)
+            def materialRenderer = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/feature/materialsupply/MaterialSupplyRegionRenderer.class').bytes).accept(materialRenderer, 0)
+            def materialLabel = requireMethod(materialRenderer, 'renderLabel', '(Ljava/lang/String;DDDF)V')
+            requireCall(materialLabel, textPlateOwner, 'scheduleTextPlate', textPlateDesc)
+            def labelInstructions = materialLabel.instructions.toArray().findAll { it.opcode >= 0 }
+            int labelCallIndex = labelInstructions.findIndexOf {
+                it instanceof org.objectweb.asm.tree.MethodInsnNode &&
+                        it.owner == textPlateOwner && it.name == 'scheduleTextPlate' && it.desc == textPlateDesc
+            }
+            if (labelCallIndex < 2 ||
+                    labelInstructions[labelCallIndex - 2].opcode != org.objectweb.asm.Opcodes.ICONST_0 ||
+                    labelInstructions[labelCallIndex - 1].opcode != org.objectweb.asm.Opcodes.GETSTATIC)
+                throw new GradleException('26.4 material labels must use normal depth-tested text')
+            def container = load('net/minecraft/client/gui/screens/inventory/AbstractContainerScreen')
+            requireMethod(container, 'getHoveredSlot', '()Lnet/minecraft/client/gui/components/inventory/SlotWidget;')
+            def screenAccessor = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/fakeplayer/AbstractContainerScreenAccessor.class').bytes).accept(screenAccessor, 0)
+            requireMethod(screenAccessor, 'ddsTweak$invokeHoveredSlot', '()Lnet/minecraft/client/gui/components/inventory/SlotWidget;')
+            def qcaMixin = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.class').bytes).accept(qcaMixin, 0)
+            def qcaSlotLookup = requireMethod(qcaMixin, 'ddsTweak$getSlot', '(DD)Lnet/minecraft/world/inventory/Slot;')
+            requireCall(qcaSlotLookup, 'ddstweak/platform/minecraft/MinecraftCompat', 'hoveredSlot',
+                    '(Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;)Lnet/minecraft/world/inventory/Slot;')
+            ['leftPos','topPos','imageWidth','imageHeight'].each { field ->
+                if (container.fields.count { it.name == field && it.desc == 'I' } != 1)
+                    throw new GradleException('26.4 container accessor field missing/ambiguous: ' + field)
+            }
+            logger.lifecycle('26.4 compiled accessor Mixin interfaces verified: ' + accessorCount)
+            // Chat opening loads CommandSuggestions lazily; compiling the mixin does not validate @Shadow fields.
+            def commandSuggestions = load('net/minecraft/client/gui/components/CommandSuggestions')
+            def priorityMixin = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/feature/commandsuggestions/CommandSuggestionsPriorityMixin.class').bytes).accept(priorityMixin, 0)
+            def invalidShadows = priorityMixin.fields.findAll { field ->
+                annotations(field).any { it.desc == 'Lorg/spongepowered/asm/mixin/Shadow;' } &&
+                        !commandSuggestions.fields.any { target -> target.name == field.name && target.desc == field.desc }
+            }
+            if (!invalidShadows.isEmpty())
+                throw new GradleException('26.4 CommandSuggestions shadow fields missing: ' + invalidShadows.collect { it.name + ':' + it.desc })
+            String parseResultOwner = 'net/minecraft/commands/SuggestionBox$Result'
+            String parseResultDesc = 'L' + parseResultOwner + ';'
+            String brigadierParseDesc = '()Lcom/mojang/brigadier/ParseResults;'
+            if (commandSuggestions.fields.count { it.name == 'currentParse' && it.desc == parseResultDesc } != 1)
+                throw new GradleException('26.4 CommandSuggestions parse result field mismatch')
+            requireMethod(load(parseResultOwner), 'parseResults', brigadierParseDesc)
+            requireMethod(commandSuggestions, 'sortSuggestions', '(Lcom/mojang/brigadier/suggestion/Suggestions;)Ljava/util/List;')
+            def priority = requireMethod(priorityMixin, 'ddstweak$prioritizePlayers',
+                    '(Lcom/mojang/brigadier/suggestion/Suggestions;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V')
+            requireCall(priority, parseResultOwner, 'parseResults', brigadierParseDesc)
+            def suggestionsAccessor = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/feature/chattooltip/CommandSuggestionsAccessor.class').bytes).accept(suggestionsAccessor, 0)
+            String suggestionsListDesc = 'Lnet/minecraft/client/gui/components/CommandSuggestions$SuggestionsList;'
+            if (commandSuggestions.fields.count { it.name == 'suggestions' && it.desc == suggestionsListDesc } != 1)
+                throw new GradleException('26.4 CommandSuggestions suggestions accessor field mismatch')
+            requireMethod(suggestionsAccessor, 'ddstweak$suggestions', '()' + suggestionsListDesc)
+            logger.lifecycle('26.4 chat suggestion field and callback contracts verified')
+            // Inspect the exact MaLiLib text-plate overload used by material-region labels.
+            def renderUtils = load('fi/dy/masa/malilib/render/RenderUtils')
+            def textPlate = renderUtils.methods.findAll { it.name == 'drawTextPlate' && it.desc == '(Ljava/util/List;DDDFF)V' }
+            if (textPlate.size() != 1) throw new GradleException('26.4 MaLiLib drawTextPlate(List, double x3, float x2) overload missing/ambiguous')
+            def plate = textPlate.first()
+            def plateLocals = (plate.localVariables ?: []).collect { it.name + '@' + it.index + ':' + it.desc }
+            def plateCalls = plate.instructions.toArray().findAll { it instanceof org.objectweb.asm.tree.MethodInsnNode }.collect {
+                it.owner + '.' + it.name + it.desc
+            }
+            logger.lifecycle('26.4 MaLiLib drawTextPlate params=' + (plate.parameters ?: []).collect { it.name }
+                    + ' locals=' + plateLocals + ' calls=' + plateCalls)
+            // drawTextPlate's final float is camera interpolation delta, not alpha or distance.
+            def minecraft = load('net/minecraft/client/Minecraft')
+            def deltaTracker = load('net/minecraft/client/DeltaTracker')
+            requireMethod(minecraft, 'getDeltaTracker', '()Lnet/minecraft/client/DeltaTracker;')
+            requireMethod(deltaTracker, 'getGameTimeDeltaPartialTick', '(Z)F')
+            def regionRenderer = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/feature/materialsupply/MaterialSupplyRegionRenderer.class').bytes).accept(regionRenderer, 0)
+            def renderDelta = requireMethod(regionRenderer, 'renderDelta', '()F')
+            requireCall(renderDelta, 'net/minecraft/client/Minecraft', 'getDeltaTracker', '()Lnet/minecraft/client/DeltaTracker;')
+            requireCall(renderDelta, 'net/minecraft/client/DeltaTracker', 'getGameTimeDeltaPartialTick', '(Z)F')
+            // Check both codec registration sites and the actual client receive entry point.
+            String payloadOwner = 'net/minecraft/network/protocol/common/custom/CustomPacketPayload'
+            String codecDesc = '(L' + payloadOwner + '$FallbackProvider;Ljava/util/List;)Lnet/minecraft/network/codec/StreamCodec;'
+            ['ClientboundCustomPayloadPacket': 2, 'ServerboundCustomPayloadPacket': 1].each { packet, expected ->
+                def initializer = requireMethod(load('net/minecraft/network/protocol/common/' + packet), '<clinit>', '()V')
+                int calls = initializer.instructions.toArray().count {
+                    it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == payloadOwner && it.name == 'codec' && it.desc == codecDesc
+                }
+                if (calls != expected) throw new GradleException('26.4 payload codec site count ' + packet + ': ' + calls)
+            }
+            requireMethod(load('net/minecraft/client/multiplayer/ClientPacketListener'), 'handleCustomPayload', '(L' + payloadOwner + ';)V')
+            requireMethod(load('net/minecraft/server/network/ServerGamePacketListenerImpl'), 'handleCustomPayload',
+                    '(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V')
+            String gui = 'net/minecraft/client/gui/GuiGraphicsExtractor'
+            String guiDesc = '(L' + gui + ';)V'
+            // Audit the actual wrapper signature and every required Tab injection site.
+            String tabOwner = 'net/minecraft/client/gui/components/PlayerTabOverlay'
+            def tab = load(tabOwner)
+            def tabRender = requireMethod(tab, 'extractRenderState', guiDesc)
+            String tabContentsDesc = '(L' + gui + ';ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V'
+            def tabContents = requireMethod(tab, 'extractContents', tabContentsDesc)
+            requireCall(tabRender, tabOwner, 'extractContents', tabContentsDesc)
+            def tabInfos = requireMethod(tab, 'getPlayerInfos', '()Ljava/util/List;')
+            requireCall(tabInfos, 'java/util/stream/Stream', 'sorted', '(Ljava/util/Comparator;)Ljava/util/stream/Stream;')
+            requireCall(tabContents, tabOwner, 'getPlayerInfos', '()Ljava/util/List;')
+            requireCall(tabContents, tabOwner, 'extractPingIcon',
+                    '(L' + gui + ';IIILnet/minecraft/client/multiplayer/PlayerInfo;)V')
+            def tabFills = tabContents.instructions.toArray().count {
+                it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == gui
+                        && it.name == 'fill' && it.desc == '(IIIII)V'
+            }
+            if (tabFills != 4)
+                throw new GradleException('26.4 Tab render fill ordinals 1/2/3 missing: ' + tabFills)
+            def tabMixin = new org.objectweb.asm.tree.ClassNode()
+            def tabMixinFile = new File(output, 'ddstweak/mixin/feature/tabgroups/PlayerTabOverlayMixin.class')
+            new org.objectweb.asm.ClassReader(tabMixinFile.bytes).accept(tabMixin, 0)
+            String operation = 'Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;'
+            String tabSelector = 'extractContents' + tabContentsDesc
+            def wrapper = requireMethod(tabMixin, 'ddstweak$restorePose', tabContentsDesc.substring(0, tabContentsDesc.indexOf(')')) + operation + ')V')
+            def wrap = annotations(wrapper).find { it.desc == 'Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;' }
+            if (wrap == null || !wrap.values.contains([tabSelector]))
+                throw new GradleException('26.4 Tab WrapMethod selector does not match native descriptor')
+            // The compiled selectors must follow the actual rendering body, not its visibility wrapper.
+            ['ddstweak$capturePlayers', 'ddstweak$background', 'ddstweak$row', 'ddstweak$endRow', 'ddstweak$footer'].each { name ->
+                def handlers = tabMixin.methods.findAll { it.name == name }
+                def injection = handlers.size() == 1 ? annotations(handlers.first()).find {
+                    it.desc == 'Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;'
+                } : null
+                if (injection == null || !injection.values.contains([tabSelector]))
+                    throw new GradleException('26.4 Tab WrapOperation selector does not match native descriptor: ' + name)
+            }
+            logger.lifecycle('26.4 Tab render sites verified: fills=' + tabFills + ', wrapper=' + wrapper.desc)
+            def locator = load('net/minecraft/client/gui/contextualbar/LocatorBar')
+            requireMethod(locator, 'extractBackground', guiDesc)
+            requireMethod(locator, 'extractRenderState', guiDesc)
+            def marker = requireMethod(locator, 'lambda$extractRenderState$1',
+                    '(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/waypoints/PartialTickSupplier;L' + gui + ';ILnet/minecraft/world/waypoints/TrackedWaypoint;)V')
+            String spritePrefix = '(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;'
+            requireCall(marker, gui, 'blitSprite', spritePrefix + 'IIIII)V')
+            requireCall(marker, gui, 'blitSprite', spritePrefix + 'IIII)V')
+            def experience = load('net/minecraft/client/gui/contextualbar/ExperienceBar')
+            requireMethod(experience, 'extractBackground', guiDesc)
+            requireMethod(experience, 'extractRenderState', guiDesc)
+            requireMethod(load('net/minecraft/client/gui/Hud'), 'willPrioritizeExperienceInfo', '()Z')
+            requireMethod(load('net/minecraft/client/renderer/texture/SkinTextureDownloader'), 'registerTextureInManager',
+                    '(Lnet/minecraft/core/ClientAsset$Texture;Lcom/mojang/blaze3d/platform/NativeImage;)Ljava/util/concurrent/CompletableFuture;')
+            String litematica = 'fi/dy/masa/litematica/'
+            def world = requireMethod(load(litematica + 'util/WorldUtils'), 'doEasyPlaceAction',
+                    '(Lnet/minecraft/client/Minecraft;)Lnet/minecraft/world/InteractionResult;')
+            def easy = requireMethod(load(litematica + 'util/EasyPlaceUtils'), 'handleEasyPlace',
+                    '()Lnet/minecraft/world/InteractionResult;')
+            String handDesc = '(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/InteractionHand;'
+            [world, easy].each { method ->
+                requireCall(method, litematica + 'util/EntityUtils', 'getUsedHandForItem', handDesc)
+                logger.lifecycle('26.4 SMS local variables ' + method.name + ': ' + (method.localVariables ?: []).collect { it.name + ':' + it.desc + '@' + it.index })
+            }
+            requireMethod(load(litematica + 'util/ToolUtils'), 'fillSelectionVolumes',
+                    '(Lnet/minecraft/client/Minecraft;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V')
+            def manager = load(litematica + 'data/EntityDataManager')
+            requireMethod(manager, 'onClientTick', '(Lnet/minecraft/client/Minecraft;)V')
+            requireMethod(manager, 'reset', '(Z)V')
+            requireMethod(manager, 'isEnabled', '()Z')
+            requireMethod(manager, 'isBackupEnabled', '()Z')
+            requireMethod(manager, 'hasServuxServer', '()Z')
+            requireMethod(manager, 'getRequestTracker', '()Lfi/dy/masa/malilib/util/data_syncer/EntityDataRequestTracker;')
+            requireMethod(manager, 'requestServuxBlockEntityData', '(Lnet/minecraft/core/BlockPos;)V')
+            requireMethod(manager, 'requestQueryBlockEntity', '(Lnet/minecraft/core/BlockPos;)V')
+            requireMethod(manager, 'handleBlockEntityData',
+                    '(Lnet/minecraft/core/BlockPos;Lfi/dy/masa/malilib/util/data/tag/CompoundData;)Lnet/minecraft/world/level/block/entity/BlockEntity;')
+            def tracker = load('fi/dy/masa/malilib/util/data_syncer/EntityDataRequestTracker')
+            requireMethod(tracker, 'schedulePendingBlockEntity', '(Lnet/minecraft/core/BlockPos;)V')
+            requireMethod(tracker, 'hasScheduledBlockEntity', '(Lnet/minecraft/core/BlockPos;)Z')
+            requireMethod(tracker, 'getPendingBlockEntityCount', '()I')
+            // The inventory binding, row/HUD and preview mixins have string targets that javac
+            // cannot verify. Audit the exact released API endpoints, including the newer pair on 26.4.
+            // 检查真实依赖字节码中的投影库存接口及注入目标，而非仅检查编译通过。
+            def verifyInventoryTargets = { Closure api ->
+                String mali = 'fi/dy/masa/malilib/'
+                String ctx = 'L' + mali + 'render/GuiContext;'
+                String entryOwner = litematica + 'materials/MaterialListEntry'
+                String baseOwner = litematica + 'materials/MaterialListBase'
+                String hudOwner = litematica + 'materials/MaterialListHudRenderer'
+                String rowOwner = litematica + 'gui/widgets/WidgetMaterialListEntry'
+                String overlayOwner = mali + 'render/InventoryOverlay'
+                def field = { node, String name, String desc ->
+                    if (node.fields.count { it.name == name && it.desc == desc } != 1)
+                        throw new GradleException('Schematic inventory field missing: ' + node.name + '.' + name + desc)
+                }
+                def calls = { method, String owner, String name, String desc, int expected ->
+                    int count = method.instructions.toArray().count {
+                        it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == owner && it.name == name && it.desc == desc
+                    }
+                    if (count != expected)
+                        throw new GradleException('Schematic inventory invocation mismatch: ' + method.name + ' -> ' + owner + '.' + name + desc + ': ' + count)
+                }
+                def guiBase = api(mali + 'gui/GuiBase')
+                field(guiBase, 'widgets', 'Ljava/util/List;')
+                requireMethod(guiBase, 'drawWidgets', '(' + ctx + ')V')
+                requireMethod(api(litematica + 'gui/GuiMaterialList'), 'getMaterialList', '()L' + baseOwner + ';')
+                field(api(litematica + 'materials/MaterialListPlacement'), 'placement',
+                        'L' + litematica + 'schematic/placement/SchematicPlacement;')
+                def entry = api(entryOwner)
+                field(entry, 'countAvailable', 'I')
+                requireMethod(entry, 'getCountAvailable', '()I')
+                def base = api(baseOwner)
+                field(base, 'ignored', 'Ljava/util/Set;')
+                requireMethod(base, 'setMaterialListEntries', '(Ljava/util/List;)V')
+                requireMethod(base, 'recreateFilteredList', '()V')
+                def row = api(rowOwner)
+                field(row, 'entry', 'L' + entryOwner + ';')
+                field(row, 'maxCountLength3', 'I')
+                requireMethod(row, 'setMaxNameLength', '(Ljava/util/List;I)V')
+                requireMethod(row, 'onMouseClickedImpl', '(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z')
+                def rowRender = requireMethod(row, 'render', '(' + ctx + 'Z)V')
+                calls(rowRender, rowOwner, 'drawString', '(' + ctx + 'IIILjava/lang/String;)V', 8)
+                def hud = api(hudOwner)
+                field(hud, 'materialList', 'L' + baseOwner + ';')
+                field(hud, 'lastUpdateTime', 'J')
+                requireMethod(hud, 'getFormattedCountString', '(II)Ljava/lang/String;')
+                def hudRender = requireMethod(hud, 'render', '(L' + gui + ';IIL' + mali + 'config/HudAlignment;)I')
+                calls(hudRender, 'java/util/List', 'sort', '(Ljava/util/Comparator;)V', 1)
+                calls(hudRender, hudOwner, 'getFormattedCountString', '(II)Ljava/lang/String;', 2)
+                String stack = 'Lnet/minecraft/world/item/ItemStack;'
+                def slotHighlight = requireMethod(hud, 'highlightSlotsWithItem', '(' + ctx + stack
+                        + 'Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;L' + mali
+                        + 'util/data/Color4f;Lnet/minecraft/client/Minecraft;)V')
+                calls(slotHighlight, litematica + 'util/InventoryUtils', 'doesShulkerBoxContainItem', '(' + stack + stack + ')Z', 1)
+                requireMethod(hud, 'renderOutlinedBox', '(' + ctx + 'IIIIII)V')
+                def preview = api(mali + 'render/InventoryOverlayScreen')
+                field(preview, 'modId', 'Ljava/lang/String;')
+                field(preview, 'previewData', 'L' + mali + 'render/InventoryOverlayContext;')
+                def previewRender = requireMethod(preview, 'renderData', '(' + ctx + ')V')
+                String previewDesc = '(' + ctx + 'L' + mali + 'render/InventoryOverlayType;Lnet/minecraft/world/Container;IIIIILjava/util/Set;)V'
+                requireMethod(api(overlayOwner), 'renderInventoryStacks', previewDesc)
+                calls(previewRender, overlayOwner, 'renderInventoryStacks', previewDesc, 1)
+                // The shared EntityDataManager hooks provide Servux / vanilla NBT responses.
+                def data = api(litematica + 'data/EntityDataManager')
+                requireMethod(data, 'onClientTick', '(Lnet/minecraft/client/Minecraft;)V')
+                requireMethod(data, 'reset', '(Z)V')
+                requireMethod(data, 'requestServuxBlockEntityData', '(Lnet/minecraft/core/BlockPos;)V')
+                requireMethod(data, 'requestQueryBlockEntity', '(Lnet/minecraft/core/BlockPos;)V')
+                requireMethod(data, 'handleBlockEntityData',
+                        '(Lnet/minecraft/core/BlockPos;L' + mali + 'util/data/tag/CompoundData;)Lnet/minecraft/world/level/block/entity/BlockEntity;')
+                requireMethod(api(litematica + 'util/ToolUtils'), 'fillSelectionVolumes',
+                        '(Lnet/minecraft/client/Minecraft;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V')
+            }
+            requireMethod(load('net/minecraft/server/level/ServerPlayer'), 'initMenu',
+                    '(Lnet/minecraft/world/inventory/AbstractContainerMenu;)V')
+            // SlotWidget's required extraction target is also audited by verifySilentAutoEatVanillaTargets.
+            verifyInventoryTargets(load)
+            if (mcVersion == 26_04_00) {
+                // 0.30.2 / 0.31.1 upstream metadata supports 26.4 as well as 26.4.1.
+                // Keep the old compile pair and verify the new pair without bundling either mod.
+                def updatedApi = configurations.detachedConfiguration(
+                        dependencies.create('maven.modrinth:bEpr0Arc:DjCTpnTQ'),
+                        dependencies.create('maven.modrinth:GcWjdA9I:yh6oUbFh'))
+                updatedApi.transitive = false
+                def updatedJars = updatedApi.resolve()
+                verifyInventoryTargets { String owner -> loadFrom(updatedJars, owner) }
+            }
+            logger.lifecycle('Schematic inventory binding, material list/HUD, slot and MiniHUD targets verified for ' + project.minecraft_version)
+            // Item Scroller 0.34.0 changed click helpers and manual fallback to boolean.
+            // Check the actual optional dependency and compiled callbacks before gathering the runtime JAR.
+            String isOwner = 'fi/dy/masa/itemscroller/util/InventoryUtils'
+            String isAccessor = 'fi/dy/masa/itemscroller/util/AccessorUtils'
+            String screen = 'Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;'
+            String slot = 'Lnet/minecraft/world/inventory/Slot;'
+            String input = 'Lnet/minecraft/world/inventory/ContainerInput;'
+            def isUtils = load(isOwner)
+            def fallback = requireMethod(isUtils, 'clickSlotsToMoveItemsFromSlot', '(' + slot + screen + 'Z)Z')
+            requireMethod(isUtils, 'dragMoveItems', '(' + screen + 'Lfi/dy/masa/itemscroller/util/MoveAction;IIZ)Z')
+            requireMethod(isUtils, 'stopDragging', '()V')
+            def sort = requireMethod(isUtils, 'sortInventory', '(' + screen + ')V')
+            requireMethod(isUtils, 'tryMergeItems', '(' + screen + 'II)V')
+            requireCall(sort, isOwner, 'tryMergeItems', '(' + screen + 'II)V')
+            String sortDesc = '(' + screen + 'IIZI)V'
+            def trySort = requireMethod(isUtils, 'trySort', sortDesc)
+            def quickSort = requireMethod(isUtils, 'quickSort', sortDesc)
+            requireCall(trySort, isOwner, 'quickSort', sortDesc)
+            String clickDesc = '(' + screen + 'II' + input + ')Z'
+            String slotClickDesc = '(' + screen + slot + 'II' + input + ')Z'
+            requireMethod(isUtils, 'clickSlot', clickDesc)
+            def slotClick = requireMethod(isUtils, 'clickSlot', slotClickDesc)
+            requireMethod(load(isAccessor), 'handleMouseClick', slotClickDesc)
+            requireCall(slotClick, isAccessor, 'handleMouseClick', slotClickDesc)
+            def scratchCalls = quickSort.instructions.toArray().count {
+                it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == isOwner
+                        && it.name == 'clickSlot' && it.desc == clickDesc
+            }
+            if (scratchCalls != 2) throw new GradleException('26.4 Item Scroller scratch call count: ' + scratchCalls)
+            def isMixin = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/integration/itemscroller/InventoryUtilsMixin.class').bytes).accept(isMixin, 0)
+            def fallbackHandler = requireMethod(isMixin, 'ddsTweak$blockManualFallback',
+                    '(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V')
+            def inject = annotations(fallbackHandler).find { it.desc == 'Lorg/spongepowered/asm/mixin/injection/Inject;' }
+            if (inject == null || !inject.values.contains([fallback.name + fallback.desc]))
+                throw new GradleException('26.4 Item Scroller manual fallback selector mismatch')
+            def isAccessorMixin = new org.objectweb.asm.tree.ClassNode()
+            new org.objectweb.asm.ClassReader(new File(output, 'ddstweak/mixin/integration/itemscroller/ItemScrollerAccessorUtilsMixin.class').bytes).accept(isAccessorMixin, 0)
+            String returnable = 'Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;'
+            def guardHandler = requireMethod(isAccessorMixin, 'ddsTweak$guardAutomation',
+                    '(' + screen + slot + 'II' + input + returnable + ')V')
+            def guardInject = annotations(guardHandler).find { it.desc == 'Lorg/spongepowered/asm/mixin/injection/Inject;' }
+            if (guardInject == null || !guardInject.values.contains(['handleMouseClick' + slotClickDesc]))
+                throw new GradleException('26.4 Item Scroller slot click guard selector mismatch')
+            requireCall(guardHandler, 'org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable',
+                    'setReturnValue', '(Ljava/lang/Object;)V')
+            requireMethod(load(isAccessor), 'handleMouseClick',
+                    '(' + screen + 'Lnet/minecraft/client/gui/components/inventory/SlotWidget;II' + input + ')V')
+            logger.lifecycle('26.4 Item Scroller 0.34.0 integration verified: scratch calls=' + scratchCalls)
+            def listener = load('net/minecraft/client/multiplayer/ClientPacketListener')
+            requireMethod(listener, 'sendCommand', '(Ljava/lang/String;)V')
+            def chat = requireMethod(listener, 'handleSystemChat', '(Lnet/minecraft/network/protocol/game/ClientboundSystemChatPacket;)V')
+            requireCall(chat, 'net/minecraft/client/multiplayer/chat/ChatListener', 'handleSystemMessage', '(Lnet/minecraft/network/chat/Component;Z)V')
+            def report = layout.buildDirectory.file('reports/integration-targets-26.4.json').get().asFile
+            report.parentFile.mkdirs()
+            report.setText(JsonOutput.prettyPrint(JsonOutput.toJson([
+                    minecraft: project.minecraft_version, githubSha: System.getenv('GITHUB_SHA'),
+                    source: 'compileJava.classpath and compiled Mixins',
+                    runtimeVerified: false, checks: checks
+            ])) + System.lineSeparator(), 'UTF-8')
+            logger.lifecycle('26.4 Locator/Litematica integration targets verified: ' + checks)
+        }
     }
 }

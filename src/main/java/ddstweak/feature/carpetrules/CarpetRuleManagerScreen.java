@@ -1,5 +1,6 @@
 package ddstweak.feature.carpetrules;
 
+import ddstweak.gui.MouseButtonHint;
 import ddstweak.gui.GuiIconRenderer;
 import ddstweak.gui.SharedScreenBackground;
 import ddstweak.platform.minecraft.MinecraftCompat;
@@ -275,7 +276,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         searchBox.setValue(query);
         searchBox.setResponder(v->{query=v;cardScroll.reset();});
         addCompat(searchBox);
-        searchBox.visible=searchOpen;
+        MinecraftCompat.setWidgetVisible(searchBox,searchOpen);
         if(narrow())addCompat(button(width-MARGIN-98,LIST_TOP+6,98,
                 tr("dds-tweak.carpet_rules.sidebar.open"),()->sidebarOverlay=!sidebarOverlay));
         addCompat(button(width-MARGIN-197,12,62,tr("dds-tweak.carpet_rules.history.tab"),
@@ -308,7 +309,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         //#endif
         inlineNumberBox.setMaxLength(64);
         inlineNumberBox.setResponder(v->reviewing=false);
-        inlineNumberBox.visible=false;
+        MinecraftCompat.setWidgetVisible(inlineNumberBox,false);
         addCompat(inlineNumberBox);
         choiceButton=button(detailChoiceX(),detailTargetY(),
                 CarpetRuleUiStyle.TARGET_ACTION_SIZE,"▾",this::openValuePicker);
@@ -425,11 +426,11 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         if(searchOpen){
             // Reveal the field before focusing: IME integrations check visibility on focus.
             // 先显示再聚焦，避免输入法在隐藏状态下忽略焦点通知。
-            searchBox.visible=true;
+            MinecraftCompat.setWidgetVisible(searchBox,true);
             setFocused(searchBox);
         }else{
             setFocused(null);
-            searchBox.visible=false;
+            MinecraftCompat.setWidgetVisible(searchBox,false);
             searchBox.setValue("");
         }
     }
@@ -711,7 +712,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         inlineNumberBox.setHighlightPos(0);
         reviewing=false;
         positionInlineNumber(visible());
-        if(inlineNumberBox.visible)setFocused(inlineNumberBox);
+        if(MinecraftCompat.isWidgetVisible(inlineNumberBox))setFocused(inlineNumberBox);
     }
 
     /** Enter sends one temporary command; reject invalid input without closing the editor. */
@@ -747,7 +748,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
     private void setInlineNumberVisible(boolean visible){
         if(inlineNumberBox==null)return;
         if(!visible&&getFocused()==inlineNumberBox)setFocused(null);
-        inlineNumberBox.visible=visible;
+        MinecraftCompat.setWidgetVisible(inlineNumberBox,visible);
     }
 
     void positionInlineNumber(List<CarpetRuleCatalog.RemoteRule> rules){
@@ -899,7 +900,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
             //$$ Object g
             //#endif
     ){
-        if(choiceButton!=null&&choiceButton.visible){
+        if(choiceButton!=null&&MinecraftCompat.isWidgetVisible(choiceButton)){
             int x=detailChoiceX(),y=detailTargetY();
             CarpetRuleUiStyle.dropdown(g,font,x,y,
                     CarpetRuleUiStyle.TARGET_ACTION_SIZE,FIELD_H,
@@ -910,13 +911,22 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         if(choiceRule==null){
             if(hoveredDefaultRule!=null){
                 int saved=savedDefaultState(hoveredDefaultRule.key());
-                nativeTooltip(g,java.util.Arrays.asList(
-                        tr("dds-tweak.carpet_rules.default_left_hint"),
-                        tr("dds-tweak.carpet_rules.default_right_hint"),
-                        " ",
-                        tr(saved==1?"dds-tweak.carpet_rules.default_saved":
+                List<Component> hints=java.util.Arrays.asList(
+                        MouseButtonHint.LEFT.label(MinecraftCompat.translatable("dds-tweak.carpet_rules.default_left_hint")),
+                        MouseButtonHint.RIGHT.label(MinecraftCompat.translatable("dds-tweak.carpet_rules.default_right_hint")),
+                        MinecraftCompat.literal(" "),
+                        MinecraftCompat.translatable(saved==1?"dds-tweak.carpet_rules.default_saved":
                                 saved==2?"dds-tweak.carpet_rules.default_not_saved":
-                                "dds-tweak.carpet_rules.default_status_unknown")));
+                                "dds-tweak.carpet_rules.default_status_unknown"));
+                //#if MC >= 12000
+                CarpetRuleNativeTooltip.draw(g,font,hints,(int)mouseX,(int)mouseY,width,height);
+                //#elseif MC >= 11600
+                //$$ renderComponentTooltip(g,hints,(int)mouseX,(int)mouseY);
+                //#else
+                //$$ List<String> labels=new ArrayList<>(hints.size());
+                //$$ for(Component hint:hints)labels.add(hint.getString());
+                //$$ renderTooltip(labels,(int)mouseX,(int)mouseY);
+                //#endif
             }else if(hoveredFavoriteRule!=null){
                 nativeTooltip(g,java.util.Collections.singletonList(tr(
                         preferences.isFavorite(hoveredFavoriteRule.key())
@@ -1403,7 +1413,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
     }
 
     boolean narrow(){return !CarpetRuleScreenLayout.wide(width);}
-    int sidebarWidth(){return narrow()?width-2*MARGIN:Math.min(172,Math.max(112,width/5));}
+    int sidebarWidth(){return narrow()?width-2*MARGIN:CarpetRuleScreenLayout.sidebarWidth(width);}
     int listLeft(){return narrow()?MARGIN:MARGIN+sidebarWidth()+8;}
     int listWidth(){
         if(narrow())return width-2*MARGIN;
@@ -1537,7 +1547,23 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         refreshTarget();
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){
+    //$$     if(minecraft.level!=null)extractBlurredBackground(g);
+    //$$ }
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){
+    //$$     int mx=g.mouseX(),my=g.mouseY();
+    //$$     refreshConnection();
+    //$$     beginRenderFrame();
+    //$$     try{
+    //$$         int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$         renderRuleCanvas(g,()->{
+    //$$             renderBase(g);renderer.renderDetails(g,ux,uy);
+    //$$             ScreenRenderCompat.withExtractorMouse(g,ux,uy,()->super.extractRenderState(g));renderOverlays(g);
+    //$$         });
+    //$$     }finally{endRenderFrame();}
+    //$$ }
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float pt){
     //$$     if(minecraft.level!=null)extractBlurredBackground(g);
     //$$ }
@@ -1623,7 +1649,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
     private void setInputVisible(EditBox box,boolean visible){
         if(box==null)return;
         if(!visible&&getFocused()==box)setFocused(null);
-        box.visible=visible;
+        MinecraftCompat.setWidgetVisible(box,visible);
     }
 
     private void renderBase(
@@ -1645,41 +1671,41 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
         setInputVisible(searchBox,searchOpen&&!editingGroups&&!sidebarOverlay
                 &&(!narrow()||!narrowDetails));
         setInputVisible(targetBox,editVisible&&!binary&&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT);
-        if(choiceButton!=null)choiceButton.visible=editVisible&&!binary
+        if(choiceButton!=null)MinecraftCompat.setWidgetVisible(choiceButton,editVisible&&!binary
                 &&editMode!=CarpetRuleCommands.Mode.REMOVE_DEFAULT
-                &&!ruleSuggestions(detail.key()).isEmpty();
+                &&!ruleSuggestions(detail.key()).isEmpty());
 
         if(targetBox!=null){
-            int right=choiceButton!=null&&choiceButton.visible?detailChoiceX():detailResetX();
+            int right=choiceButton!=null&&MinecraftCompat.isWidgetVisible(choiceButton)?detailChoiceX():detailResetX();
             targetBox.setWidth(Math.max(30,right-(detailLeft()+12)-6));
         }
-        if(groupAssignButton!=null)groupAssignButton.visible=!vanillaMode()&&!editingGroups&&!sidebarOverlay
-                &&(!narrow()||narrowDetails)&&showPlanAssignment()&&hasDetail;
+        if(groupAssignButton!=null)MinecraftCompat.setWidgetVisible(groupAssignButton,!vanillaMode()&&!editingGroups&&!sidebarOverlay
+                &&(!narrow()||narrowDetails)&&showPlanAssignment()&&hasDetail);
         if(emptyPlanButton!=null)
-            emptyPlanButton.visible=emptyPlan()&&!editingGroups&&!sidebarOverlay
-                    &&(!narrow()||!narrowDetails);
+            MinecraftCompat.setWidgetVisible(emptyPlanButton,emptyPlan()&&!editingGroups&&!sidebarOverlay
+                    &&(!narrow()||!narrowDetails));
         boolean showMode=hasDetail&&!editingGroups&&!sidebarOverlay
                 &&(!narrow()||narrowDetails)&&showDefaults();
 
         setInputVisible(groupNameBox,editingGroups);
-        if(createGroupButton!=null)createGroupButton.visible=editingGroups;
-        if(renameGroupButton!=null)renameGroupButton.visible=editingGroups;
-        if(deleteGroupButton!=null)deleteGroupButton.visible=editingGroups;
-        if(membershipButton!=null)membershipButton.visible=editingGroups;
+        if(createGroupButton!=null)MinecraftCompat.setWidgetVisible(createGroupButton,editingGroups);
+        if(renameGroupButton!=null)MinecraftCompat.setWidgetVisible(renameGroupButton,editingGroups);
+        if(deleteGroupButton!=null)MinecraftCompat.setWidgetVisible(deleteGroupButton,editingGroups);
+        if(membershipButton!=null)MinecraftCompat.setWidgetVisible(membershipButton,editingGroups);
         if(applyButton!=null){
             boolean temp=editMode==CarpetRuleCommands.Mode.TEMPORARY;
             boolean staged=hasDetail&&targetBox!=null
                     &&!targetBox.getValue().equals(detail.value());
             boolean multi=hasDetail&&CarpetRuleClientNetwork.multiValue(detail.key())!=null;
             boolean quick=hasDetail&&(isBoolean(detail)||isChoiceRule(detail)&&!multi);
-            applyButton.visible=editVisible&&temp&&!quick;
+            MinecraftCompat.setWidgetVisible(applyButton,editVisible&&temp&&!quick);
             applyButton.active=staged&&(vanillaMode()
                     ?VanillaGameRules.permitted(minecraft)
                     :CarpetRuleClientNetwork.canSubmit(detail.key()));
         }
         if(confirmDefaultButton!=null){
-            confirmDefaultButton.visible=editVisible&&showMode&&!vanillaMode()
-                    &&editMode!=CarpetRuleCommands.Mode.TEMPORARY;
+            MinecraftCompat.setWidgetVisible(confirmDefaultButton,editVisible&&showMode&&!vanillaMode()
+                    &&editMode!=CarpetRuleCommands.Mode.TEMPORARY);
             confirmDefaultButton.active=hasDetail
                     &&CarpetRuleClientNetwork.canSubmit(detail.key(),editMode);
         }
@@ -1838,11 +1864,7 @@ public final class CarpetRuleManagerScreen extends CarpetRuleScaledScreen {
             //$$ Object g,
             //#endif
             int x,int y,int w,int h,boolean enabled,boolean pending,boolean hover){
-        int track=enabled?0xFF307657:0xFF555C66;
-        rounded(g,x,y,x+w,y+h,h/2,hover?0xFF529477:track);
-        int knob=enabled?x+w-h+2:x+2;
-        rounded(g,knob,y+2,knob+h-4,y+h-2,h/2,0xFFF4F5F6);
-        if(pending)ScreenRenderCompat.fill(g,x+w-2,y-2,x+w+2,y+2,0xFFFFD27C);
+        ddstweak.gui.DdsManagerUiStyle.drawToggle(g,x,y,w,h,enabled,pending,hover);
     }
 
     String fit(String s,int maxWidth){

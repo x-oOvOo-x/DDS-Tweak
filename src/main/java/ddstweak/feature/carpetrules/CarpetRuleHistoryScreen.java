@@ -75,7 +75,7 @@ public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
         searchBox.setValue(search);
         searchBox.setResponder(v->{search=v;listScroll.reset();selectedId=null;narrowDetail=false;});
         addCompat(searchBox);
-        searchBox.visible=searchOpen;
+        MinecraftCompat.setWidgetVisible(searchBox,searchOpen);
         restoreButton=button(detailLeft()+12,height-43,Math.max(55,detailWidth()-24),
                 tr("dds-tweak.carpet_rules.history.restore"),this::restore);
         // Only 1.16.5 has a verified wide-button texture split.
@@ -231,7 +231,19 @@ public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
     private int listHeight(){return Math.max(ROW,height-listTop()-25);}
     private int rows(){return Math.max(1,listHeight()/ROW);}
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){
+    //$$     if(minecraft.level!=null)extractBlurredBackground(g);
+    //$$ }
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){
+    //$$     int mx=g.mouseX(),my=g.mouseY();
+    //$$     int ux=virtualMouseX(mx),uy=virtualMouseY(my);
+    //$$     renderRuleCanvas(g,()->{
+    //$$         renderBase(g);ScreenRenderCompat.withExtractorMouse(g,ux,uy,()->super.extractRenderState(g));
+    //$$         renderDetails(g,ux,uy);
+    //$$     });
+    //$$ }
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float pt){
     //$$     if(minecraft.level!=null)extractBlurredBackground(g);
     //$$ }
@@ -313,11 +325,11 @@ public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
         if(searchBox!=null){
             boolean visible=searchOpen&&!narrowDetail;
             if(!visible&&getFocused()==searchBox)setFocused(null);
-            searchBox.visible=visible;
+            MinecraftCompat.setWidgetVisible(searchBox,visible);
         }
         CarpetRuleOperationTracker.Operation op=selected();
-        restoreButton.visible=(!narrow()||narrowDetail)&&op!=null;
-        restoreButton.active=restoreButton.visible&&canRestore(op);
+        MinecraftCompat.setWidgetVisible(restoreButton,(!narrow()||narrowDetail)&&op!=null);
+        restoreButton.active=MinecraftCompat.isWidgetVisible(restoreButton)&&canRestore(op);
     }
 
     private void renderFilterTabs(
@@ -426,7 +438,7 @@ public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
             }
         }
         //#if MC >= 11600 && MC < 11700
-        if(restoreButton.visible){
+        if(MinecraftCompat.isWidgetVisible(restoreButton)){
             int bx=detailLeft()+12,by=height-43,bw=Math.max(55,detailWidth()-24);
             boolean hover=mx>=bx&&mx<bx+bw&&my>=by&&my<by+20;
             CarpetRuleUiStyle.toolbarButton(g,font,
@@ -520,12 +532,12 @@ public final class CarpetRuleHistoryScreen extends CarpetRuleScaledScreen {
             searchOpen=!searchOpen;
             if(!searchOpen){
                 setFocused(null);
-                searchBox.visible=false;
+                MinecraftCompat.setWidgetVisible(searchBox,false);
                 searchBox.setValue("");
             }else{
                 // Show before requesting focus so IME integrations recognize the text field.
                 // 先显示输入框再设置焦点，让输入法兼容模组正确识别。
-                searchBox.visible=true;
+                MinecraftCompat.setWidgetVisible(searchBox,true);
                 setFocused(searchBox);
             }
             return true;

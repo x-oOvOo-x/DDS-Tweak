@@ -107,6 +107,20 @@ public final class OrgPlayerInventoryOpenIntent {
         return session;
     }
 
+    //#if MC >= 260100
+    //$$ /** 将已匹配的右键目标与当前连接的在线玩家、菜单编号及 Org 标题绑定。 */
+    //$$ public static synchronized Session bindClickedInventory(int containerId,MenuType<?> type,Component title,UUID uuid,String name){
+    //$$     purge();
+    //$$     ClientPacketListener connection=currentConnection();
+    //$$     if(uuid==null||!OrgPlayerInventoryAdapter.isClickedInventoryTitle(type,title,name))return null;
+    //$$     PlayerInfo info=playerInfo(connection,uuid,name);
+    //$$     if(info==null||!name.equals(MinecraftCompat.gameProfileName(info.getProfile())))return null;
+    //$$     Session session=new Session(containerId,name,Kind.INVENTORY,System.nanoTime(),connection,info,null);
+    //$$     SESSIONS.put(containerId,session);
+    //$$     return session;
+    //$$ }
+    //#endif
+
     public static synchronized Session session(int containerId,MenuType<?> type,Component title){
         purge();
         Session session=SESSIONS.get(containerId);

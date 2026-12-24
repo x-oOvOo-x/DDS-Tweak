@@ -1,10 +1,21 @@
 package ddstweak.platform.minecraft;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.tree.CommandNode;
+//#if MC >= 260400
+//$$ import ddstweak.mixin.network.CommandBoxAccessor;
+//#endif
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.Slot;
+import ddstweak.mixin.fakeplayer.AbstractContainerScreenAccessor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;
+//#if MC >= 12100
+import net.minecraft.core.registries.BuiltInRegistries;
+//#endif
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 //#if MC < 11700
@@ -40,6 +51,25 @@ import java.util.UUID;
  */
 public final class MinecraftCompat {
     private MinecraftCompat(){}
+
+    //#if MC >= 12100
+    public static String itemId(ItemStack stack){
+        if(stack==null||stack.isEmpty())return null;
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+    //#endif
+
+    /** Stable per-save identity; callers must hash this path before putting it in packets. */
+    public static String singleplayerWorldKey(Minecraft minecraft){
+        if(minecraft==null||minecraft.getSingleplayerServer()==null)return null;
+        //#if MC >= 11601
+        return minecraft.getSingleplayerServer()
+                .getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .toAbsolutePath().normalize().toString();
+        //#else
+        //$$ return minecraft.getSingleplayerServer().getFile("").getAbsolutePath();
+        //#endif
+    }
 
     //#if MC >= 12111
     public static Identifier id(String namespace,String path){return Identifier.fromNamespaceAndPath(namespace,path);}
@@ -157,6 +187,16 @@ public final class MinecraftCompat {
         return minecraft.getUser().getProfileId();
         //#else
         //$$ return minecraft.getUser().getGameProfile().getId();
+        //#endif
+    }
+
+    /** Reads the currently advertised command tree; the server still authorizes execution.
+     * 读取当前公开命令树，执行权限仍由服务端决定。 */
+    public static CommandNode<?> commandRoot(ClientPacketListener connection){
+        //#if MC >= 260400
+        //$$ return ((CommandBoxAccessor)(Object)connection.commandSuggestions()).ddstweak$getDispatcher().getRoot();
+        //#else
+        return connection.getCommands().getRoot();
         //#endif
     }
 
@@ -354,6 +394,35 @@ public final class MinecraftCompat {
         //$$ return LivingEntity.getEquipmentSlotForItem(stack);
         //#else
         //$$ return Mob.getEquipmentSlotForItem(stack);
+        //#endif
+    }
+
+    /** Returns the assigned value so chained visibility changes keep their original order. */
+    public static boolean setWidgetVisible(AbstractWidget widget,boolean visible){
+        //#if MC >= 260400
+        //$$ widget.setVisible(visible);
+        //#else
+        widget.visible=visible;
+        //#endif
+        return visible;
+    }
+
+    public static boolean isWidgetVisible(AbstractWidget widget){
+        //#if MC >= 260400
+        //$$ return widget.isVisible();
+        //#else
+        return widget.visible;
+        //#endif
+    }
+
+    /** Resolve the actual hovered menu slot without adding ordinary methods to an accessor Mixin. */
+    public static Slot hoveredSlot(AbstractContainerScreen<?> screen){
+        AbstractContainerScreenAccessor access=(AbstractContainerScreenAccessor)(Object)screen;
+        //#if MC >= 260400
+        //$$ var widget=access.ddsTweak$invokeHoveredSlot();
+        //$$ return widget==null?null:widget.slot();
+        //#else
+        return access.ddsTweak$getHoveredSlot();
         //#endif
     }
 

@@ -13,7 +13,7 @@ DDS Tweak 提供实用的客户端操作与界面增强，并可选择性联动 
 
 **版本与依赖**
 
-- 构建目标：Minecraft **1.14.4–26.3**，共 **21 个版本**；不同版本的功能可能有所区别。
+- 构建目标：Minecraft **1.14.4–26.4.1**，共 **23 个版本**；不同版本的功能可能有所区别。
 - 必需：**Fabric Loader、Fabric API、MaLiLib**（请使用与 Minecraft 版本匹配的依赖）。
 - Carpet DDS Addition 为可选服务端联动，不是独立使用 DDS Tweak 的必需条件。
 
@@ -39,7 +39,7 @@ DDS Tweak provides practical client-side controls and UI enhancements, with opti
 
 **Versions & requirements**
 
-- Build targets: **21 Minecraft versions**, from **1.14.4 to 26.3**. Feature availability varies by version.
+- Build targets: **23 Minecraft versions**, from **1.14.4 to 26.4.1**. Feature availability varies by version.
 - Required: **Fabric Loader, Fabric API, and MaLiLib** compatible with your Minecraft version.
 - Carpet DDS Addition is optional for standalone client features.
 

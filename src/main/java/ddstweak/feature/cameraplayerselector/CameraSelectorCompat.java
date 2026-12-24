@@ -43,7 +43,7 @@ final class CameraSelectorCompat {
     static boolean supportsCrossServerTeleport(Minecraft minecraft){
         ClientPacketListener connection=minecraft==null?null:minecraft.getConnection();
         return connection!=null&&minecraft.getSingleplayerServer()==null
-                &&connection.getCommands().getRoot().getChild("xtp")!=null;
+                &&MinecraftCompat.commandRoot(connection).getChild("xtp")!=null;
     }
 
     /** A configured template can be submitted; only the server decides permission. */

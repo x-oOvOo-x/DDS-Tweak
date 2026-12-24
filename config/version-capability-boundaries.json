@@ -261,7 +261,38 @@
       "javaPrefixes": [
         "ddstweak/feature/shulkerrestock/"
       ],
-      "mixins": []
+      "mixins": [],
+      "configKeys": [
+        "shulkerRestockMode",
+        "shulkerRestockWhitelist",
+        "shulkerRestockBlacklist",
+        "shulkerRestockThreshold"
+      ],
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "SHULKER_RESTOCK_ENABLED",
+            "SHULKER_RESTOCK_MODE",
+            "SHULKER_RESTOCK_WHITELIST",
+            "SHULKER_RESTOCK_BLACKLIST",
+            "SHULKER_RESTOCK_THRESHOLD"
+          ]
+        },
+        {
+          "class": "ddstweak/integration/dds/DdsIntegrationBootstrap.class",
+          "strings": [
+            "ShulkerRestockClientNetwork"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/itempicker/ItemPickerConfigBindings.class",
+          "strings": [
+            "SHULKER_RESTOCK_WHITELIST",
+            "SHULKER_RESTOCK_BLACKLIST"
+          ]
+        }
+      ]
     },
     {
       "id": "litematicaReplacePreserveState",
@@ -361,6 +392,97 @@
             "FAKE_PLAYER_DISTANCE",
             "FAKE_PLAYER_RANGE_PREVIEW",
             "FAKE_PLAYER_RANGE_HEIGHT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "materialSupply",
+      "minMinecraft": "1.21.11",
+      "minMcVersionCode": 12111,
+      "configOwner": "Tweaks",
+      "configKey": "schematicMaterialSupplyEnabled",
+      "configKeys": [
+        "schematicInventoryEnabled",
+        "schematicInventoryHighlight",
+        "materialRegionsVisible",
+        "materialRemoteRestockEnabled",
+        "schematicMaterialSupplyMode",
+        "schematicMaterialSupplyRefillMode",
+        "schematicMaterialSupplyFilterMode",
+        "schematicMaterialSupplyWhitelist",
+        "schematicMaterialSupplyBlacklist",
+        "schematicMaterialSupplyAllowTools",
+        "schematicMaterialSupplyAllowNonStackable"
+      ],
+      "javaPrefixes": [
+        "ddstweak/feature/materialsupply/",
+        "ddstweak/integration/dds/schematicinventory/",
+        "ddstweak/integration/printer/",
+        "ddstweak/mixin/feature/materialsupply/",
+        "ddstweak/mixin/integration/litematicasms/",
+        "ddstweak/mixin/integration/printer/",
+        "ddstweak/mixin/integration/schematicinventory/"
+      ],
+      "mixins": [
+        "feature.materialsupply.SelectionMouseDispatchMixin",
+        "integration.litematicasms.EasyPlaceMaterialSupplyMixin",
+        "integration.litematicasms.WorldUtilsMaterialSupplyMixin",
+        "integration.easyplacefix.EasyPlaceFixMaterialSupplyMixin",
+        "integration.printer.BiliXWhitePrinterStockMixin",
+        "integration.schematicinventory.AbstractContainerMenuAccessor",
+        "integration.schematicinventory.SlotContainerAccessor",
+        "integration.schematicinventory.CompoundContainerAccessor",
+        "integration.schematicinventory.MaterialListPlacementAccessor",
+        "integration.schematicinventory.GuiMaterialListMixin",
+        "integration.schematicinventory.InventoryMainMenuMixin",
+        "integration.schematicinventory.MaterialListEntryMixin",
+        "integration.schematicinventory.MaterialInventoryRowMixin",
+        "integration.schematicinventory.MaterialListBaseMixin",
+        "integration.schematicinventory.MaterialListHudRendererMixin",
+        "integration.schematicinventory.ContainerScreenMaterialHighlightMixin",
+        "integration.schematicinventory.ServerPlayerMenuObservationMixin",
+        "integration.schematicinventory.MiniHudMaterialHighlightMixin"
+      ],
+      "mixinMinMcVersionCodes": {
+        "integration.easyplacefix.EasyPlaceFixMaterialSupplyMixin": 260102
+      },
+      "artifactStringChecks": [
+        {
+          "class": "ddstweak/config/Hotkeys.class",
+          "strings": [
+            "openMaterialSupplyManager",
+            "materialSupplySelectionMode",
+            "materialSupplyAddContainer",
+            "schematicInventoryFocus",
+            "schematicInventoryRefresh"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/DDSTweakConfigScreen.class",
+          "strings": [
+            "MaterialSupplyManagerScreen",
+            "SCHEMATIC_SUPPLY_ENABLED",
+            "SCHEMATIC_INVENTORY_ENABLED",
+            "SCHEMATIC_INVENTORY_HIGHLIGHT",
+            "SCHEMATIC_INVENTORY_FOCUS",
+            "SCHEMATIC_INVENTORY_REFRESH"
+          ]
+        },
+        {
+          "class": "ddstweak/integration/dds/DdsIntegrationBootstrap.class",
+          "strings": [
+            "MaterialSupplyProfileClient",
+            "MaterialSupplySmsClient",
+            "InventoryQueryClient",
+            "SchematicInventoryData"
+          ]
+        },
+        {
+          "class": "ddstweak/gui/itempicker/ItemPickerConfigBindings.class",
+          "strings": [
+            "SCHEMATIC_SUPPLY_WHITELIST",
+            "SCHEMATIC_SUPPLY_BLACKLIST"
           ]
         }
       ]

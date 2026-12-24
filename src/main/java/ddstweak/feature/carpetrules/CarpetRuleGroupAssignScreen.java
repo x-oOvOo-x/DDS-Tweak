@@ -79,7 +79,7 @@ public final class CarpetRuleGroupAssignScreen extends Screen {
         searchBox.setMaxLength(120);
         searchBox.setValue(query);
         searchBox.setResponder(value->{query=value;offset=0;cardScroll.reset();});
-        searchBox.visible=choosingRules();
+        MinecraftCompat.setWidgetVisible(searchBox,choosingRules());
         addCompat(searchBox);
         addCompat(button(width-MARGIN-68,13,68,tr("dds-tweak.carpet_rules.back"),this::onClose));
     }
@@ -153,7 +153,10 @@ public final class CarpetRuleGroupAssignScreen extends Screen {
                 "dds-tweak.carpet_rules.presets.save_failed");
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){super.extractBackground(g);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){renderBase(g);renderDetails(g,g.mouseX(),g.mouseY());super.extractRenderState(g);}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float pt){super.extractBackground(g,mx,my,pt);}
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float pt){renderBase(g);renderDetails(g,mx,my);super.extractRenderState(g,mx,my,pt);}
     //#elseif MC >= 12002

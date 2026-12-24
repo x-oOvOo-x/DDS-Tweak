@@ -42,7 +42,10 @@ public final class WorldOverlayBlockRenderer {
     }
 
     private static RenderContext createFillContext() {
-        //#if MC >= 260200
+        //#if MC >= 260400
+        //$$ return new RenderContext(() -> "ddstweak:worldOverlayFill",
+        //$$         MaLiLibPipelines.POSITION_COLOR_TRANSLUCENT_NO_DEPTH, 0);
+        //#elseif MC >= 260200
         //$$ return new RenderContext(() -> "ddstweak:worldOverlayFill",
         //$$         MaLiLibPipelines.POSITION_COLOR_TRANSLUCENT_NO_DEPTH_NO_CULL, 0);
         //#else
@@ -52,7 +55,10 @@ public final class WorldOverlayBlockRenderer {
     }
 
     private static RenderContext createOutlineContext() {
-        //#if MC >= 260200
+        //#if MC >= 260400
+        //$$ return new RenderContext(() -> "ddstweak:worldOverlayOutline",
+        //$$         MaLiLibPipelines.DEBUG_LINES_TRANSLUCENT_NO_DEPTH, 0);
+        //#elseif MC >= 260200
         //$$ return new RenderContext(() -> "ddstweak:worldOverlayOutline",
         //$$         MaLiLibPipelines.DEBUG_LINES_MASA_SIMPLE_NO_DEPTH_NO_CULL, 0);
         //#else
@@ -89,12 +95,15 @@ public final class WorldOverlayBlockRenderer {
      * Colors are vertex attributes, so different marker states do not need separate contexts.
      */
     public static final class Batch implements AutoCloseable {
-        private final RenderContext fillContext = createFillContext();
+        private final RenderContext fillContext;
         private final RenderContext outlineContext;
+        private boolean hasFillGeometry;
+        private boolean hasOutlineGeometry;
         private boolean drawn;
         private boolean closed;
 
         private Batch() {
+            fillContext = createFillContext();
             RenderContext outline;
             try {
                 outline = createOutlineContext();
@@ -107,16 +116,22 @@ public final class WorldOverlayBlockRenderer {
 
         public void add(BlockPos pos, Color4f fill, Color4f outline) {
             ensureWritable();
-            try {
-                RenderUtils.renderAreaSidesBatched(pos, pos, fill, 0.002, fillContext.getBuilder());
-            } catch (Exception error) {
-                reportRenderError(error);
+            if (fill != null && fill.a > 0) {
+                try {
+                    RenderUtils.renderAreaSidesBatched(pos, pos, fill, 0.002, fillContext.getBuilder());
+                    hasFillGeometry = true;
+                } catch (Exception error) {
+                    reportRenderError(error);
+                }
             }
-            try {
-                RenderUtils.drawBlockBoundingBoxOutlinesBatchedLinesSimple(
-                        pos, outline, 0.003F, 4.0F, outlineContext.getBuilder());
-            } catch (Exception error) {
-                reportRenderError(error);
+            if (outline != null && outline.a > 0) {
+                try {
+                    RenderUtils.drawBlockBoundingBoxOutlinesBatchedLinesSimple(
+                            pos, outline, 0.003F, 4.0F, outlineContext.getBuilder());
+                    hasOutlineGeometry = true;
+                } catch (Exception error) {
+                    reportRenderError(error);
+                }
             }
         }
 
@@ -128,16 +143,39 @@ public final class WorldOverlayBlockRenderer {
             var camera = RenderUtils.camPos();
             float x1 = (float) (minX - camera.x), y1 = (float) (minY - camera.y), z1 = (float) (minZ - camera.z);
             float x2 = (float) (maxX - camera.x), y2 = (float) (maxY - camera.y), z2 = (float) (maxZ - camera.z);
-            if (fill.a > 0) RenderUtils.drawBoxHorizontalSidesBatchedQuads(x1, y1, z1, x2, y2, z2, fill, fillContext.getBuilder());
-            if (outline.a > 0) RenderUtils.drawBoxAllEdgesBatchedLines(x1, y1, z1, x2, y2, z2, outline, 2.0F, outlineContext.getBuilder());
+            if (fill != null && fill.a > 0) {
+                RenderUtils.drawBoxHorizontalSidesBatchedQuads(x1, y1, z1, x2, y2, z2, fill, fillContext.getBuilder());
+                hasFillGeometry = true;
+            }
+            if (outline != null && outline.a > 0) {
+                RenderUtils.drawBoxAllEdgesBatchedLines(x1, y1, z1, x2, y2, z2, outline, 2.0F, outlineContext.getBuilder());
+                hasOutlineGeometry = true;
+            }
+        }
+
+        /** Six outer faces and configurable outline width; existing wall consumers are unchanged. */
+        public void addCuboid(double minX,double minY,double minZ,double maxX,double maxY,double maxZ,
+                              Color4f fill,Color4f outline,float lineWidth){
+            ensureWritable();
+            var camera=RenderUtils.camPos();
+            float x1=(float)(minX-camera.x),y1=(float)(minY-camera.y),z1=(float)(minZ-camera.z);
+            float x2=(float)(maxX-camera.x),y2=(float)(maxY-camera.y),z2=(float)(maxZ-camera.z);
+            if(fill!=null&&fill.a>0){
+                RenderUtils.drawBoxAllSidesBatchedQuads(x1,y1,z1,x2,y2,z2,fill,fillContext.getBuilder());
+                hasFillGeometry=true;
+            }
+            if(outline!=null&&outline.a>0){
+                RenderUtils.drawBoxAllEdgesBatchedLines(x1,y1,z1,x2,y2,z2,outline,lineWidth,outlineContext.getBuilder());
+                hasOutlineGeometry=true;
+            }
         }
 
         public void draw() {
             if (closed) throw new IllegalStateException("World overlay batch is closed");
             if (drawn) return;
             drawn = true;
-            drawContext(fillContext);
-            drawContext(outlineContext);
+            if (hasFillGeometry) drawContext(fillContext);
+            if (hasOutlineGeometry) drawContext(outlineContext);
         }
 
         private void ensureWritable() {

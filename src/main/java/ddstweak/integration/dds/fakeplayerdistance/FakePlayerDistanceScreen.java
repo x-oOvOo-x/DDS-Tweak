@@ -126,15 +126,15 @@ final class FakePlayerDistanceScreen extends Screen {
         previous.active = next.active = ready && multi && !choosing;
         chooser.active = ready && (multi || choosing);
         chooser.setMessage(MinecraftCompat.literal(fit(session.target.name() + (choosing ? "  ▲" : "  ▼"), panelWidth() - 60)));
-        for (Button control : controls) if (control != null) { control.active = ready && !choosing; control.visible = !choosing; }
+        for (Button control : controls) if (control != null) { control.active = ready && !choosing; MinecraftCompat.setWidgetVisible(control,!choosing); }
         for (DistanceSlider slider : sliders) if (slider != null) slider.sync(ready && !choosing);
         if (reset != null) reset.active = ready && !choosing && MinecraftCompat.shiftDown(minecraft);
         var player = session.target.tracked(minecraft);
         preview.active = ready && !choosing && FakePlayerDistancePreview.canToggle(player);
-        preview.visible = !choosing;
+        MinecraftCompat.setWidgetVisible(preview,!choosing);
         preview.setMessage(MinecraftCompat.literal(tr(player == null ? "previewUnavailable"
                 : FakePlayerDistancePreview.selected(player) ? "previewOn" : "previewOff")));
-        search.visible = choosing;
+        MinecraftCompat.setWidgetVisible(search,choosing);
         search.active = choosing;
         if (!choosing) search.setFocused(false);
         var list = choosing ? filtered() : List.<FakePlayerDistanceClient.Target>of();
@@ -142,9 +142,9 @@ final class FakePlayerDistanceScreen extends Screen {
         for (int i = 0; i < choices.length; i++) {
             Button choice = choices[i];
             if (choice == null) continue;
-            choice.visible = choosing && scroll + i < list.size();
-            choice.active = ready && choice.visible;
-            if (choice.visible) {
+            MinecraftCompat.setWidgetVisible(choice,choosing && scroll + i < list.size());
+            choice.active = ready && MinecraftCompat.isWidgetVisible(choice);
+            if (MinecraftCompat.isWidgetVisible(choice)) {
                 var target = list.get(scroll + i);
                 choice.setMessage(MinecraftCompat.literal(fit(target.name() + " · " + target.dimension(), panelWidth() - 60)));
             }
@@ -200,7 +200,10 @@ final class FakePlayerDistanceScreen extends Screen {
                     (session.state == null ? "" : Integer.toString(session.configured(FIELDS[field])))));
         }
 
-        //#if MC >= 260100
+        //#if MC >= 260400
+        //$$ @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        //$$     int mouseX=graphics.mouseX(),mouseY=graphics.mouseY();
+        //#elseif MC >= 260100
         //$$ @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         //#else
         @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -228,7 +231,15 @@ final class FakePlayerDistanceScreen extends Screen {
     @Override public void onClose() { MinecraftCompat.setScreen(minecraft, null); }
     @Override public void removed() { FakePlayerDistanceClient.close(session); super.removed(); }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+    //$$     if (minecraft.level != null) extractBlurredBackground(graphics);
+    //$$ }
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+    //$$     draw(graphics); syncButtons(); super.extractRenderState(graphics);
+    //$$     drawReset(graphics, graphics.mouseX(), graphics.mouseY());
+    //$$ }
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
     //$$     if (minecraft.level != null) extractBlurredBackground(graphics);
     //$$ }

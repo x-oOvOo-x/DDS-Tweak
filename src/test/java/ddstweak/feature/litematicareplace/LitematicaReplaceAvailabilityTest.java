@@ -12,6 +12,11 @@ final class LitematicaReplaceAvailabilityTest {
         checkRange("26.1.2", "0.27.", 8, 15);
         checkRange("26.2", "0.28.", 2, 9);
         checkRange("26.3", "0.29.", 0, 2);
+        assertTrue(LitematicaReplaceAvailability.supports("26.4", "0.30.0"));
+        assertTrue(LitematicaReplaceAvailability.supports("26.4", "0.30.2"));
+        assertFalse(LitematicaReplaceAvailability.supports("26.4", "0.30.1"));
+        assertFalse(LitematicaReplaceAvailability.supports("26.4", "0.30.3"));
+        checkRange("26.4.1", "0.30.", 2, 2);
     }
 
     private static void checkRange(String game, String prefix, int min, int max) {
@@ -35,5 +40,6 @@ final class LitematicaReplaceAvailabilityTest {
         assertFalse(LitematicaReplaceAvailability.supports("26.2", "0.28.99999999999"));
         assertFalse(LitematicaReplaceAvailability.supports("26.3", "0.29.3"));
         assertFalse(LitematicaReplaceAvailability.supports("26.4", "0.29.2"));
+        assertFalse(LitematicaReplaceAvailability.supports("26.4", "0.30.0-beta.1"));
     }
 }

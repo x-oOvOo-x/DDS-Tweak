@@ -17,12 +17,21 @@ import net.minecraft.client.gui.GuiGraphics;
 //$$ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 //$$ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 //$$ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+//#if MC >= 260400
+//$$ import com.mojang.blaze3d.pipeline.RenderPipeline;
+//$$ import com.mojang.blaze3d.vertex.VertexFormat;
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//$$ import ddstweak.mixin.gui.GuiGraphicsExtractorStateAccessor;
+//#else
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 //$$ import com.mojang.renderpearl.api.vertex.VertexFormat;
+//#endif
 //$$ import net.minecraft.client.gui.navigation.ScreenRectangle;
 //$$ import net.minecraft.client.gui.render.TextureSetup;
 //$$ import net.minecraft.client.renderer.BindGroupLayouts;
+//#if MC < 260400
 //$$ import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 //$$ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 //$$ import net.minecraft.resources.Identifier;
 //$$ import org.joml.Matrix3x2f;
@@ -240,6 +249,20 @@ public final class SdfRoundedRectRenderer {
     //$$         .addAttribute("UV1", GpuFormat.RG16_SINT)
     //$$         .addAttribute("UV3", GpuFormat.RG32_FLOAT)
     //$$         .build();
+    //#if MC >= 260400
+    //$$ private static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
+    //$$         .withLocation(Identifier.fromNamespaceAndPath("dds-tweak", "pipeline/rounded_rect"))
+    //$$         .withBindGroupLayout(BindGroupLayouts.GLOBALS)
+    //$$         .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+    //$$         .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+    //$$         .withVertexShader(SHADER)
+    //$$         .withFragmentShader(SHADER)
+    //$$         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+    //$$         .withVertexBinding(0, FORMAT)
+    //$$         .withPrimitiveTopology(PrimitiveTopology.QUADS)
+    //$$         .withCull(false)
+    //$$         .build());
+    //#else
     //$$ private static final RenderPipeline PIPELINE = RenderPipelines.register(RenderPipeline.builder()
     //$$         .withLocation(Identifier.fromNamespaceAndPath("dds-tweak", "pipeline/rounded_rect"))
     //$$         .withBindGroupLayout(BindGroupLayouts.GLOBALS)
@@ -252,13 +275,20 @@ public final class SdfRoundedRectRenderer {
     //$$         .withPrimitiveTopology(PrimitiveTopology.QUADS)
     //$$         .withCull(false)
     //$$         .build());
+    //#endif
     //$$
     //$$ private static void draw(GuiGraphicsExtractor gui, int x1, int y1, int x2, int y2,
     //$$         float radius, int argb, int mode) {
     //$$     if (x2 <= x1 || y2 <= y1 || (argb >>> 24) == 0) return;
     //$$     int r = Math.round(Math.max(0, Math.min(radius, Math.min(x2 - x1, y2 - y1) / 2.0f)) * 2);
+    //#if MC >= 260400
+    //$$     GuiGraphicsExtractorStateAccessor access = (GuiGraphicsExtractorStateAccessor) gui;
+    //$$     access.ddsTweak$getGuiRenderState().addGuiElement(new SdfRect(
+    //$$             new Matrix3x2f(gui.pose()), access.ddsTweak$getScissorStack().peek(), x1, y1, x2, y2, r, argb, mode));
+    //#else
     //$$     gui.guiRenderState.addGuiElement(new SdfRect(
     //$$             new Matrix3x2f(gui.pose()), gui.scissorStack.peek(), x1, y1, x2, y2, r, argb, mode));
+    //#endif
     //$$ }
     //$$
     //$$ private static final class SdfRect implements GuiElementRenderState {
@@ -283,7 +313,11 @@ public final class SdfRoundedRectRenderer {
     //$$         this.bounds = scissor == null ? area : scissor.intersection(area);
     //$$     }
     //$$
+    //#if MC >= 260400
+    //$$     @Override public GuiPipeline pipeline() { return PIPELINE; }
+    //#else
     //$$     @Override public RenderPipeline pipeline() { return PIPELINE; }
+    //#endif
     //$$     @Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
     //$$     @Override public ScreenRectangle scissorArea() { return scissor; }
     //$$     @Override public ScreenRectangle bounds() { return bounds; }

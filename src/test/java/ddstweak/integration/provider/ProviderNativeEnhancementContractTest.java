@@ -197,8 +197,8 @@ final class ProviderNativeEnhancementContractTest{
         int visible=screen.indexOf("private boolean visible(ActionButton button)");
         String policy=screen.substring(visible,screen.indexOf("//#else",visible));
         assertTrue(policy.contains("return true;"));
-        assertTrue(screen.contains("attackInterval.visible=true"));
-        assertTrue(screen.contains("useInterval.visible=true"));
+        assertTrue(screen.contains("MinecraftCompat.setWidgetVisible(attackInterval,true)"));
+        assertTrue(screen.contains("MinecraftCompat.setWidgetVisible(useInterval,true)"));
         assertTrue(screen.contains("if(showHotbarControls())"));
         assertTrue(menu.contains("if(context.targetState()==PlayerInventoryTargetState.OFFLINE"));
         assertTrue(menu.contains("&&CarpetPlayerCommandBridge.validTargetName(context.targetName())"));

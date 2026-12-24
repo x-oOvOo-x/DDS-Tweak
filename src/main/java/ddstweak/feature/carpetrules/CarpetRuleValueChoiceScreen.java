@@ -90,7 +90,10 @@ final class CarpetRuleValueChoiceScreen extends Screen {
         //#endif
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){super.extractBackground(g);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){draw(g,g.mouseX(),g.mouseY());super.extractRenderState(g);}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int x,int y,float pt){super.extractBackground(g,x,y,pt);}
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int x,int y,float pt){draw(g,x,y);super.extractRenderState(g,x,y,pt);}
     //#elseif MC >= 12002

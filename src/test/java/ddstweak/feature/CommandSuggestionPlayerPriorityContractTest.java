@@ -58,16 +58,17 @@ final class CommandSuggestionPlayerPriorityContractTest {
         assertTrue(compat.contains("key(prefix,\"prettyName\",name)"));
         assertTrue(compat.contains("key(prefix,\"comment\",name)"));
         com.google.gson.JsonObject settings = JsonParser.parseString(read("settings.json")).getAsJsonObject();
-        java.util.List<String> active = new java.util.ArrayList<>();
-        for (com.google.gson.JsonElement element : settings.getAsJsonArray("activeVersions"))
-            active.add(element.getAsString());
-        assertEquals(21, active.size());
-        java.util.Set<String> affected = java.util.Set.of(
+        java.util.Set<String> legacyTargets = new java.util.HashSet<>();
+        for (com.google.gson.JsonElement element : settings.getAsJsonArray("activeVersions")) {
+            String version = element.getAsString();
+            String[] numbers = version.split("\\.");
+            int code = Integer.parseInt(numbers[0]) * 10000 + Integer.parseInt(numbers[1]) * 100
+                    + (numbers.length > 2 ? Integer.parseInt(numbers[2]) : 0);
+            if (code >= 11605 && code <= 12006) legacyTargets.add(version);
+        }
+        assertEquals(java.util.Set.of(
                 "1.16.5", "1.17.1", "1.18.2", "1.19.4",
-                "1.20.1", "1.20.2", "1.20.4", "1.20.6");
-        assertTrue(active.containsAll(affected));
-        assertFalse(affected.contains("1.14.4"));
-        assertFalse(affected.contains("1.15.2"));
+                "1.20.1", "1.20.2", "1.20.4", "1.20.6"), legacyTargets);
     }
 
     @Test void vanillaInputAndServerSuggestionsAreNotReplaced() throws Exception {

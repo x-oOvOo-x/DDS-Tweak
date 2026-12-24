@@ -2,9 +2,26 @@ package ddstweak.feature.tabgroups;
 
 import org.junit.jupiter.api.Test;
 import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class TabGroupLayoutTest {
+    @Test void native264WrapperKeepsPoseRestorationAndExactTarget() throws Exception {
+        String source=Files.readString(Path.of("src/main/java/ddstweak/mixin/feature/tabgroups/PlayerTabOverlayMixin.java"));
+        String selector="extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V";
+        assertEquals(5, source.split(java.util.regex.Pattern.quote("@WrapOperation(method = \"" + selector + "\""), -1).length - 1);
+        String wrapper=source.substring(source.indexOf("@WrapMethod(method = \"" + selector + "\""));
+        assertTrue(wrapper.contains("original.call(graphics, width, scoreboard, objective);"));
+        assertTrue(wrapper.contains("finally {"));
+        assertTrue(wrapper.contains("if (ddstweak$footerPose)"));
+        assertTrue(wrapper.contains("if (ddstweak$rowPose)"));
+        String gradle=Files.readString(Path.of("common.gradle"));
+        assertTrue(gradle.contains("26.4 Tab WrapMethod selector does not match native descriptor"));
+        assertTrue(gradle.contains("26.4 Tab WrapOperation selector does not match native descriptor"));
+        assertTrue(gradle.contains("26.4 Tab render fill ordinals 1/2/3 missing"));
+    }
+
     @Test void knownFakesAlwaysFollowNormalSpectators() {
         assertEquals(0, TabGroupLayout.group(false, false));
         assertEquals(1, TabGroupLayout.group(false, true));

@@ -3,6 +3,8 @@ package ddstweak;
 import ddstweak.config.*;
 //#if MC >= 12111
 import ddstweak.core.world.overlay.WorldOverlayManager;
+import ddstweak.feature.materialsupply.MaterialSupplyRegionRenderer;
+import ddstweak.feature.materialsupply.MaterialSupplySelectionInput;
 import ddstweak.core.world.scan.WorldScanScheduler;
 //#endif
 import ddstweak.feature.railpowerguide.RailPowerPlacementGuide;
@@ -52,6 +54,8 @@ public final class DDSTweakInitHandler implements IInitializationHandler {
         //#if MC >= 12111
         BetterSnowCoverage.initialize();
         WorldOverlayManager.initialize();
+        MaterialSupplyRegionRenderer.initialize();
+        MaterialSupplySelectionInput.initialize();
         WorldScanScheduler.initialize();
         BlockSoundTracker.initialize();
         RedstoneInspectorFeature.initialize();

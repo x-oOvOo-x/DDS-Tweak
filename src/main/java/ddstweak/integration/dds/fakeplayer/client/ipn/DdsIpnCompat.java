@@ -3,7 +3,6 @@ package ddstweak.integration.dds.fakeplayer.client.ipn;
 import ddstweak.integration.dds.playerinventory.*;
 import ddstweak.integration.dds.playerinventory.menu.UnifiedPlayerInventoryMirrorMenu;
 import ddstweak.integration.dds.playerinventory.screen.UnifiedPlayerInventoryScreen;
-import ddstweak.mixin.fakeplayer.AbstractContainerScreenAccessor;
 import ddstweak.platform.minecraft.MinecraftCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.Slot;
@@ -27,7 +26,7 @@ public final class DdsIpnCompat {
     private static Object areaProxy(Class<?> type,Object area,boolean sortable){return Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,method,args)->{if(isGetItemArea(method,args)&&isUnifiedStorageScreen())return fixedArea((List<?>)args[1],sortable);if(method.getName().equals("minus")&&args!=null&&args.length==1&&type.isInstance(args[0])&&isUnifiedStorageScreen()){Object original=invoke(method,area,args),other=args[0];return Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(derived,child,childArgs)->{if(isGetItemArea(child,childArgs)&&isUnifiedStorageScreen()){Object left=fixedArea((List<?>)childArgs[1],sortable);return left.getClass().getMethod("minus",Class.forName(ITEM_AREA)).invoke(left,invoke(child,other,childArgs));}return invoke(child,original,childArgs);});}return invoke(method,area,args);});}
     public static boolean isFakeScreen(){return isUnifiedStorageScreen();}private static boolean isUnifiedStorageScreen(){UnifiedPlayerInventoryMirrorMenu menu=menu();return menu!=null&&(menu.kind()==PlayerInventoryKind.INVENTORY||menu.kind()==PlayerInventoryKind.ENDER_CHEST);}private static boolean isGetItemArea(Method method,Object[] args){return method.getName().equals("getItemArea")&&method.getParameterCount()==2&&args!=null&&args.length==2&&args[1] instanceof List<?>;}
     private static Object invoke(Method method,Object target,Object[] args)throws Throwable{try{return method.invoke(target,args);}catch(InvocationTargetException e){throw e.getCause();}}
-    private static int hoveredMenuSlot(){Object screen=MinecraftCompat.screen(Minecraft.getInstance());if(!(screen instanceof UnifiedPlayerInventoryScreen))return -1;UnifiedPlayerInventoryScreen unified=(UnifiedPlayerInventoryScreen)screen;Slot slot=((AbstractContainerScreenAccessor)(Object)unified).ddsTweak$getHoveredSlot();return slot==null?-1:unified.getMenu().slots.indexOf(slot);}
+    private static int hoveredMenuSlot(){Object screen=MinecraftCompat.screen(Minecraft.getInstance());if(!(screen instanceof UnifiedPlayerInventoryScreen))return -1;UnifiedPlayerInventoryScreen unified=(UnifiedPlayerInventoryScreen)screen;Slot slot=MinecraftCompat.hoveredSlot(unified);return slot==null?-1:unified.getMenu().slots.indexOf(slot);}
     private static List<Integer> sortIndices(UnifiedPlayerInventoryMirrorMenu menu){
         int hovered=hoveredMenuSlot();
         // Preserve IPN's no-hover default: sort the fake main or Ender storage.

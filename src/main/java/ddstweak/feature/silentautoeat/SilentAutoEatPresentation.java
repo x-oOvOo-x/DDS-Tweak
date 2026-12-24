@@ -16,6 +16,23 @@ import net.minecraft.world.item.ItemStack;
 public final class SilentAutoEatPresentation {
     private SilentAutoEatPresentation(){}
 
+    //#if MC >= 260400
+    //$$ private static final ThreadLocal<LocalPlayer> INVENTORY_PORTRAIT=new ThreadLocal<>();
+    //$$
+    //$$ /** Only the local inventory portrait is allowed to project its extracted hand state. */
+    //$$ public static void withInventoryPortrait(LocalPlayer player,Runnable draw){
+    //$$     LocalPlayer previous=INVENTORY_PORTRAIT.get();
+    //$$     INVENTORY_PORTRAIT.set(player);
+    //$$     try{
+    //$$         draw.run();
+    //$$     }finally{
+    //$$         if(previous==null)INVENTORY_PORTRAIT.remove();
+    //$$         else INVENTORY_PORTRAIT.set(previous);
+    //$$     }
+    //$$ }
+    //$$ public static LocalPlayer inventoryPortraitPlayer(){return INVENTORY_PORTRAIT.get();}
+    //#endif
+
     //#if MC == 12001
     //$$ private static final org.apache.logging.log4j.Logger LEGACY_12001_LOG=
     //$$         org.apache.logging.log4j.LogManager.getLogger("DDS Tweak Silent Auto Eat");

@@ -32,7 +32,9 @@ public final class LocatorCompass {
         HudRenderCallback.EVENT.register(LocatorCompass::render);
         //#endif
     }
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ private static void render(GuiGraphicsExtractor graphics){
+    //#elseif MC >= 260100
     //$$ private static void render(GuiGraphicsExtractor graphics,DeltaTracker ticks){
     //#else
     private static void render(GuiGraphics graphics,DeltaTracker ticks){

@@ -82,7 +82,7 @@ public final class CarpetPlayerCommandBridge {
     }
     private static CommandNode<?> targetNode(){
         ClientPacketListener connection=Minecraft.getInstance().getConnection();if(connection==null)return null;
-        CommandNode<?> root=connection.getCommands().getRoot(),command=child(root,"player");
+        CommandNode<?> root=MinecraftCompat.commandRoot(connection),command=child(root,"player");
         return command==null?null:child(command,"player");
     }
     private static CommandNode<?> child(CommandNode<?> node,String name){return node==null?null:node.getChild(name);}

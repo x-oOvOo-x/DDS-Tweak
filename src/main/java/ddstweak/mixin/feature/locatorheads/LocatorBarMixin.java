@@ -1,7 +1,9 @@
 package ddstweak.mixin.feature.locatorheads;
 
 //#if MC >= 12108
-//#if MC >= 260300
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 //#else
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -13,7 +15,9 @@ import ddstweak.feature.locatorheads.LocatorContourMask;
 import ddstweak.feature.locatorheads.LocatorNameFades;
 import ddstweak.feature.locatorheads.LocatorOptions;
 import ddstweak.feature.locatorheads.LocatorSpriteDecision;
+//#if MC < 260400
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 //#if MC >= 260100
@@ -67,7 +71,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //#endif
 public abstract class LocatorBarMixin {
     @Shadow @Final private Minecraft minecraft;
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Inject(method="extractBackground",at=@At("HEAD"),require=1)
+    //$$ private void ddstweak$countBackground(GuiGraphicsExtractor graphics,CallbackInfo ci){
+    //#elseif MC >= 260100
     //$$ @Inject(method="extractBackground",at=@At("HEAD"),require=1)
     //$$ private void ddstweak$countBackground(GuiGraphicsExtractor graphics,DeltaTracker ticks,CallbackInfo ci){
     //#else
@@ -77,7 +84,10 @@ public abstract class LocatorBarMixin {
         LocatorHudTrace.background(false);
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Inject(method="extractRenderState",at=@At("HEAD"),require=1)
+    //$$ private void ddstweak$countForeground(GuiGraphicsExtractor graphics,CallbackInfo ci){
+    //#elseif MC >= 260100
     //$$ @Inject(method="extractRenderState",at=@At("HEAD"),require=1)
     //$$ private void ddstweak$countForeground(GuiGraphicsExtractor graphics,DeltaTracker ticks,CallbackInfo ci){
     //#else
@@ -99,7 +109,10 @@ public abstract class LocatorBarMixin {
     @Unique private boolean ddstweak$filtered;
     // The original pitch arrow is rendered after the marker blit: preserve its waypoint outcome.
     @Unique private LocatorSpriteDecision.Outcome ddstweak$pendingArrowOutcome=LocatorSpriteDecision.Outcome.ORIGINAL;
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$ @Inject(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",ordinal=0,shift=At.Shift.BEFORE),require=1)
+    //$$ private void ddstweak$capture(Entity viewer,Level world,PartialTickSupplier ticks,GuiGraphicsExtractor graphics,int index,TrackedWaypoint waypoint,CallbackInfo ci){
+    //#elseif MC >= 260300
     //$$ @Inject(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",ordinal=0,shift=At.Shift.BEFORE),require=1)
     //$$ private void ddstweak$capture(Entity viewer,Level world,PartialTickSupplier ticks,GuiGraphicsExtractor graphics,int index,TrackedWaypoint waypoint,CallbackInfo ci){
     //#elseif MC >= 260100
@@ -148,7 +161,10 @@ public abstract class LocatorBarMixin {
         }
     }
 
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$ @Redirect(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",ordinal=0),require=1)
+    //$$ private void ddstweak$replace(GuiGraphicsExtractor graphics,GuiPipeline pipeline,Identifier sprite,int x,int y,int width,int height,int depth){
+    //#elseif MC >= 260300
     //$$ @Redirect(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",ordinal=0),require=1)
     //$$ private void ddstweak$replace(GuiGraphicsExtractor graphics,RenderPipeline pipeline,Identifier sprite,int x,int y,int width,int height,int depth){
     //#elseif MC >= 260100
@@ -181,7 +197,10 @@ public abstract class LocatorBarMixin {
     }
 
     // Separate from the colored dot: vanilla submits the optional up/down indicator afterwards.
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$ @Redirect(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V",ordinal=0),require=1)
+    //$$ private void ddstweak$filterPitchArrow(GuiGraphicsExtractor graphics,GuiPipeline pipeline,Identifier arrow,int x,int y,int width,int height){
+    //#elseif MC >= 260300
     //$$ @Redirect(method="lambda$extractRenderState$1",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V",ordinal=0),require=1)
     //$$ private void ddstweak$filterPitchArrow(GuiGraphicsExtractor graphics,RenderPipeline pipeline,Identifier arrow,int x,int y,int width,int height){
     //#elseif MC >= 260100
@@ -225,7 +244,7 @@ public abstract class LocatorBarMixin {
         //#endif
         if(style==null)return false;
         float span=style.farDistance()-style.nearDistance();
-        float progress=span<=0?0:1-Mth.clamp((distance-style.nearDistance())/span,0,1);
+        float progress=span<=0?0:1-Math.max(0F,Math.min(1F,(distance-style.nearDistance())/span));
         float scale=LocatorHeadsFeature.headScale();
         int w=Math.round(Mth.lerp(progress,5,width)*scale*100f);
         int h=Math.round(Mth.lerp(progress,5,height)*scale*100f);
@@ -246,7 +265,11 @@ public abstract class LocatorBarMixin {
                 int padY=h*LocatorContourMask.FACE_START/LocatorContourMask.FACE_SIZE;
                 int maskWidth=w*LocatorContourMask.SIZE/LocatorContourMask.FACE_SIZE;
                 int maskHeight=h*LocatorContourMask.SIZE/LocatorContourMask.FACE_SIZE;
+                //#if MC >= 260400
+                //$$ graphics.blit(GuiPipeline.TEXTURED,mask,left-padX,top-padY,
+                //#else
                 graphics.blit(RenderPipelines.GUI_TEXTURED,mask,left-padX,top-padY,
+                //#endif
                         0f,0f,maskWidth,maskHeight,LocatorContourMask.SIZE,
                         LocatorContourMask.SIZE,LocatorContourMask.SIZE,LocatorContourMask.SIZE,color);
             }

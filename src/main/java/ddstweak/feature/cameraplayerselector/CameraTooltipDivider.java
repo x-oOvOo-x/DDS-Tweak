@@ -1,5 +1,7 @@
 package ddstweak.feature.cameraplayerselector;
 
+import ddstweak.gui.tooltip.TooltipLine;
+
 import net.minecraft.network.chat.Component;
 //#if MC < 11600
 //$$ import net.minecraft.ChatFormatting;
@@ -31,10 +33,10 @@ final class CameraTooltipDivider {
         //#endif
     }
 
-    static List<Component> legacyComponents(List<CameraTooltipLine> lines){
+    static List<Component> legacyComponents(List<TooltipLine> lines){
         List<Component> result=new ArrayList<>(lines.size());
-        for(CameraTooltipLine line:lines)
-            if(line.kind!=CameraTooltipLine.Kind.SPACER)result.add(line.component);
+        for(TooltipLine line:lines)
+            if(line.kind!=TooltipLine.Kind.SPACER)result.add(line.component);
         return result;
     }
 

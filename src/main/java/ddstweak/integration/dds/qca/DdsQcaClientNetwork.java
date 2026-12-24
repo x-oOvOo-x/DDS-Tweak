@@ -205,7 +205,13 @@ public final class DdsQcaClientNetwork {
         CompoundTag d=new CompoundTag();d.putInt("container_id",menu.containerId);d.putString("action",wire);d.putInt("expected_size",expectedSize);
         return DdsClientNetwork.send(DdsQcaPackets.OWNER_ENDER_ACTION_C2S,d);
     }
-    public static boolean sendNavigateBack(AbstractContainerMenu menu){if(!canUseNavigateBack()){clearNavigation();return false;}if(menu==null||menu.containerId!=navigationContainer)return false;if(pendingBack==menu.containerId)return true;CompoundTag d=new CompoundTag();d.putInt("container_id",menu.containerId);if(!DdsClientNetwork.send(DdsQcaPackets.NAVIGATE_BACK_C2S,d))return false;pendingBack=menu.containerId;
+    public static boolean sendNavigateBack(AbstractContainerMenu menu){
+        if(!canUseNavigateBack()){clearNavigation();return false;}
+        if(menu==null||menu.containerId!=navigationContainer)return false;
+        if(pendingBack==menu.containerId){clearNavigation();return false;}
+        CompoundTag d=new CompoundTag();d.putInt("container_id",menu.containerId);
+        if(!DdsClientNetwork.send(DdsQcaPackets.NAVIGATE_BACK_C2S,d))return false;
+        pendingBack=menu.containerId;
         if(nestedEnderParent!=null&&nestedEnderChild==menu.containerId){
             PlayerInventoryOpenContext.expectEnder(PlayerIdentityResolver.navigationFallback(nestedEnderParent));
             clearNestedEnder();

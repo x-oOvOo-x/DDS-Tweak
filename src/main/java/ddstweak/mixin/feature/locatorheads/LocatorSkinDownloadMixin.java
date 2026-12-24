@@ -22,7 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(SkinTextureDownloader.class)
 public abstract class LocatorSkinDownloadMixin {
     //#if MC >= 12109
+    //#if MC >= 260400
+    //$$ @Inject(method="registerTextureInManager",at=@At("HEAD"),require=1)
+    //#else
     @Inject(method="registerTextureInManager",at=@At("HEAD"),require=0)
+    //#endif
     private void ddstweak$captureAlpha(ClientAsset.Texture texture,NativeImage image,
             CallbackInfoReturnable<CompletableFuture<ClientAsset.Texture>> cir){
         LocatorContourCache.accept(texture.texturePath(),image);

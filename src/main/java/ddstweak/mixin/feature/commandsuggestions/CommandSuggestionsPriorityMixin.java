@@ -22,6 +22,9 @@ import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+//#if MC >= 260400
+//$$ import net.minecraft.commands.SuggestionBox;
+//#endif
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import org.spongepowered.asm.mixin.Final;
@@ -39,7 +42,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CommandSuggestionsPriorityMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow @Final private EditBox input;
+    //#if MC >= 260400
+    //$$ @Shadow private SuggestionBox.Result currentParse;
+    //#else
     @Shadow private ParseResults<?> currentParse;
+    //#endif
 
     @Inject(method = "sortSuggestions", at = @At("RETURN"), cancellable = true, require = 1)
     private void ddstweak$prioritizePlayers(Suggestions suggestions, CallbackInfoReturnable<List<Suggestion>> cir) {
@@ -67,7 +74,12 @@ public abstract class CommandSuggestionsPriorityMixin {
         List<Suggestion> vanilla = cir.getReturnValue();
         // The legacy client can expose an incomplete suggestion context for mixed /tp targets.
         // 旧版 /tp 混合目标的补全上下文可能不完整，使用候选内容作为受限后备证据。
-        boolean parsedTarget = currentParse != null && ddstweak$isPlayerTarget(currentParse, cursor);
+        //#if MC >= 260400
+        //$$ ParseResults<?> parse = currentParse == null ? null : currentParse.parseResults();
+        //#else
+        ParseResults<?> parse = currentParse;
+        //#endif
+        boolean parsedTarget = parse != null && ddstweak$isPlayerTarget(parse, cursor);
         if (!parsedTarget && !(PlayerSuggestionPriority.supportsLegacyTargetCommand(value)
                 && PlayerSuggestionPriority.hasPlayerAndSelectorCandidates(vanilla, names))) return;
         List<Suggestion> reordered = PlayerSuggestionPriority.reorder(vanilla, entered, names);

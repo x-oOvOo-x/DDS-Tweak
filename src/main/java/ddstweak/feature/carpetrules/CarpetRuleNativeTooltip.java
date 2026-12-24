@@ -15,11 +15,11 @@ import java.util.ArrayList;
 //#endif
 
 /** Use Minecraft's own tooltip layout and resource-pack sprites inside the scaled canvas. */
-final class CarpetRuleNativeTooltip {
+public final class CarpetRuleNativeTooltip {
     private CarpetRuleNativeTooltip(){}
 
     //#if MC >= 260100
-    //$$ static void draw(GuiGraphicsExtractor g,Font font,List<Component> lines,
+    //$$ public static void draw(GuiGraphicsExtractor g,Font font,List<Component> lines,
     //$$                  int mx,int my,int width,int height){
     //$$     if(lines.isEmpty())return;
     //$$     List<ClientTooltipComponent> components=new ArrayList<>();
@@ -28,14 +28,16 @@ final class CarpetRuleNativeTooltip {
     //$$     g.tooltip(font,components,mx,my,
     //$$             (screenWidth,screenHeight,x,y,w,h)->
     //$$                     DefaultTooltipPositioner.INSTANCE.positionTooltip(width,height,x,y,w,h),
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$             null,0);
+    //#elseif MC >= 260300
     //$$             null,false);
     //#else
     //$$             null);
     //#endif
     //$$ }
     //#elseif MC >= 12106
-    static void draw(GuiGraphics g,Font font,List<Component> lines,
+    public static void draw(GuiGraphics g,Font font,List<Component> lines,
                      int mx,int my,int width,int height){
         if(lines.isEmpty())return;
         List<ClientTooltipComponent> components=new ArrayList<>();
@@ -47,7 +49,7 @@ final class CarpetRuleNativeTooltip {
                 null);
     }
     //#elseif MC >= 12000
-    //$$ static void draw(GuiGraphics g,Font font,List<Component> lines,
+    //$$ public static void draw(GuiGraphics g,Font font,List<Component> lines,
     //$$                  int mx,int my,int width,int height){
     //$$     if(!lines.isEmpty())g.renderComponentTooltip(font,lines,mx,my);
     //$$ }

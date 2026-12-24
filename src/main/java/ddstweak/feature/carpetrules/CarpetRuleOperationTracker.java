@@ -88,12 +88,12 @@ public final class CarpetRuleOperationTracker {
         }
     }
 
-    /** Verify persistent operations only against a known manager's fresh disk snapshot. */
+    /** Verify persistent operations only against a known rule's fresh disk snapshot. */
     public synchronized void observePersistence(Map<CarpetRuleCatalog.RuleKey,String> values,
-                                                Set<String> knownManagers,long generation){
+                                                Set<CarpetRuleCatalog.RuleKey> knownRules,long generation){
         for(Operation op:operations.values()){
             if(op.generation!=generation||op.status!=Status.WAITING_FOR_PERSISTENCE
-                    ||!knownManagers.contains(op.key.manager()))continue;
+                    ||!knownRules.contains(op.key))continue;
             boolean present=values.containsKey(op.key);
             op.persistedValue=values.get(op.key);
             boolean matches=op.mode==CarpetRuleCommands.Mode.SET_DEFAULT

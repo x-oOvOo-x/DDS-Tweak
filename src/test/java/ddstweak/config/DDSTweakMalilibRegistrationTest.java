@@ -54,11 +54,11 @@ final class DDSTweakMalilibRegistrationTest {
         assertTrue(init.contains("HotkeyCallbacks.init()"));
     }
 
-    @Test void configScreenDefinesFourSemanticTabsAndKeepsLegacyPersistence() throws Exception {
+    @Test void configScreenDefinesFiveSemanticTabsAndKeepsLegacyPersistence() throws Exception {
         String screen=read("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
         String configs=read("src/main/java/ddstweak/config/Configs.java");
         assertTrue(screen.contains("extends GuiConfigsBase"));
-        for(String id:new String[]{"FEATURES","TWEAKS","VISUAL","CLIENT"})assertEquals(1,count(screen,id+"("),id);
+        for(String id:new String[]{"FEATURES","TWEAKS","VISUAL","INTEGRATIONS","CLIENT"})assertEquals(1,count(screen,id+"("),id);
         assertFalse(screen.contains("GENERIC("));
         assertFalse(screen.contains("HOTKEYS("));
         assertTrue(screen.contains("tab=ConfigGuiTab.FEATURES"));
@@ -76,35 +76,90 @@ final class DDSTweakMalilibRegistrationTest {
         int features=screen.indexOf("private static List<IConfigBase> featureConfigs()");
         int tweaks=screen.indexOf("private static List<IConfigBase> tweakConfigs()");
         int visual=screen.indexOf("private static List<IConfigBase> visualConfigs()");
+        int integrations=screen.indexOf("private static List<IConfigBase> integrationConfigs()");
         int client=screen.indexOf("private static List<IConfigBase> clientConfigs()");
-        int listener=screen.indexOf("private static final class ButtonListener");
-        assertTrue(features>=0&&features<tweaks&&tweaks<visual&&visual<client&&client<listener);
-
+        int end=screen.indexOf("/** Shared DT-only label renderer");
+        assertTrue(features>=0&&features<tweaks&&tweaks<visual&&visual<integrations&&integrations<client&&client<end);
         String featureGroup=screen.substring(features,tweaks);
-        for(String token:new String[]{"ENHANCED_INVENTORY_GUI","CLICK_THROUGH","CONFIRM_ITEM_DROP","HELPFUL_HITBOXES","CAMERA_PLAYER_SELECTOR","QUICK_MUTE","HAPPY_GHAST_RIDING_SPEED_MULTIPLIER","RAIL_POWER_PLACEMENT_GUIDE","Hotkeys.CAMERA_PLAYER_SELECTOR"})assertTrue(featureGroup.contains(token),token);
-        assertFalse(featureGroup.contains("Hotkeys.OPEN_CONFIG_SCREEN"));
-        assertFalse(featureGroup.contains("Hotkeys.OPEN_CARPET_RULE_MANAGER"));
-        assertTrue(featureGroup.indexOf("Configs.Tweaks.CAMERA_PLAYER_SELECTOR")<featureGroup.indexOf("Hotkeys.CAMERA_PLAYER_SELECTOR"));
-        assertTrue(featureGroup.indexOf("Hotkeys.CAMERA_PLAYER_SELECTOR")<featureGroup.indexOf("Configs.Tweaks.QUICK_MUTE"));
-        assertTrue(featureGroup.contains("Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES"));
-
+        for(String token:new String[]{"CLICK_THROUGH","AUTO_EAT","HELPFUL_HITBOXES","RAIL_POWER_PLACEMENT_GUIDE","BLOCK_SOUND_TRACKER","REDSTONE_INSPECTOR"})
+            assertTrue(featureGroup.contains(token),token);
         String tweakGroup=screen.substring(tweaks,visual);
-        for(String token:new String[]{"NO_COMMAND_CONFIRM","HIDE_BLOCK_OUTLINE","DISABLE_AUTO_SLEEP_CHAT","CHAT_TOOLTIP_OCCLUSION","SCROLL_BOOK_PAGES","SCROLL_BOOK_CTRL_MULTIPLIER"})assertTrue(tweakGroup.contains(token),token);
-
-        String visualGroup=screen.substring(visual,client);
-        for(String token:new String[]{"DISABLE_END_FLASH","GAMMA_OVERRIDE","STACK_COUNT_SCALE_ENABLED","COMPACT_STATUS_EFFECTS","CHUNK_CENTER_INDICATOR","BETTER_SNOW_COVERAGE","NETHER_PORTAL_SIDE_RENDERING","END_PORTAL_SIDE_RENDERING"})assertTrue(visualGroup.contains(token),token);
+        for(String token:new String[]{"CONFIRM_ITEM_DROP","CREATIVE_CLEAR_SLOT_PROTECTION","HAPPY_GHAST_RIDING_SPEED_MULTIPLIER","NO_COMMAND_CONFIRM","DISABLE_AUTO_SLEEP_CHAT","CHAT_TOOLTIP_OCCLUSION","COMMAND_SUGGESTION_PLAYER_PRIORITY","SCROLL_BOOK_PAGES"})
+            assertTrue(tweakGroup.contains(token),token);
+        String visualGroup=screen.substring(visual,integrations);
+        for(String token:new String[]{"HIDE_BLOCK_OUTLINE","DISABLE_END_FLASH","GAMMA_OVERRIDE","STACK_COUNT_SCALE_ENABLED","COMPACT_STATUS_EFFECTS","CHUNK_CENTER_INDICATOR","LOCATOR_HEADS","BETTER_SNOW_COVERAGE","TAB_FAKE_PLAYERS_LAST","NETHER_PORTAL_SIDE_RENDERING","END_PORTAL_SIDE_RENDERING"})
+            assertTrue(visualGroup.contains(token),token);
         int visualOptions=configs.indexOf("public static final List<IConfigBase> OPTIONS=ImmutableList.of(",
                 configs.indexOf("public static final class Visual"));
         int visualEnd=configs.indexOf("private Visual()",visualOptions);
-        assertTrue(visualOptions>=0&&visualEnd>visualOptions);
-        assertTrue(configs.substring(visualOptions,visualEnd)
-                .contains("NETHER_PORTAL_SIDE_RENDERING,END_PORTAL_SIDE_RENDERING"),
-                "Portal options must be persisted in Visual.OPTIONS");
-
-        String clientGroup=screen.substring(client,listener);
-        for(String token:new String[]{"PLAYER_HEAD_WINDOW_ICON","CLIENT_STARTUP_SOUND","AUTO_LOG_CLEANUP","AUTO_LOG_CLEANUP_MODE","AUTO_LOG_KEEP_DAYS","AUTO_LOG_KEEP_LIMIT","Hotkeys.DDS_UNDO","Hotkeys.DDS_REDO","Hotkeys.OPEN_CONFIG_SCREEN","Hotkeys.OPEN_CARPET_RULE_MANAGER"})assertTrue(clientGroup.contains(token),token);
+        assertTrue(configs.substring(visualOptions,visualEnd).contains("NETHER_PORTAL_SIDE_RENDERING,END_PORTAL_SIDE_RENDERING"));
+        String integrationGroup=screen.substring(integrations,client);
+        int previousSection=-1;
+        for(String section:new String[]{"server","litematica","printer","minihud","tweakeroo"}){
+            int position=integrationGroup.indexOf("sections.put(prefix+\""+section+"\",c);");
+            assertTrue(position>previousSection,"Integration section order: "+section);
+            previousSection=position;
+        }
+        for(String token:new String[]{"LITEMATICA_REPLACE_PRESERVE_STATE","SCHEMATIC_SUPPLY_ENABLED","DISABLE_AUTOMATED_QCA_SOUNDS","MINIHUD_INDEPENDENT_INVENTORY_PREVIEW","MINIHUD_CDA_BEACON_RANGE","MINIHUD_FREE_CAMERA_BEACON_FIX","TWEAKEROO_FLY_DECELERATION_COMPAT","ENHANCED_INVENTORY_GUI","SHULKER_RESTOCK_ENABLED","Configs.Tweaks.CAMERA_PLAYER_SELECTOR","Hotkeys.CAMERA_PLAYER_SELECTOR","CAMERA_SHOW_PLAYER_NAMES","OPEN_MATERIAL_MANAGER","MATERIAL_SELECTION_MODE","MATERIAL_ADD_CONTAINER","FAKE_PLAYER_DISTANCE","FAKE_PLAYER_RANGE_PREVIEW","DDS_UNDO","DDS_REDO","OPEN_CARPET_RULE_MANAGER"})
+            assertTrue(integrationGroup.contains(token),token);
+        String clientGroup=screen.substring(client,end);
+        for(String token:new String[]{"PLAYER_HEAD_WINDOW_ICON","CLIENT_STARTUP_SOUND","QUICK_MUTE","AUTO_LOG_CLEANUP","AUTO_LOG_CLEANUP_MODE","AUTO_LOG_KEEP_DAYS","AUTO_LOG_KEEP_LIMIT","Hotkeys.OPEN_CONFIG_SCREEN","SHOW_ORIGINAL_CONFIG_NAME","ORIGINAL_CONFIG_NAME_SCALE"})
+            assertTrue(clientGroup.contains(token),token);
+        // Check each registered option has exactly one GUI home, except manager-owned and internal options.
+        var matcher=java.util.regex.Pattern.compile("c\\.add\\(((?:Configs\\.\\w+|Hotkeys)\\.[A-Z0-9_]+)\\)").matcher(preprocessorCode(screen.substring(features,end)));
+        Set<String> rows=new HashSet<>();
+        while(matcher.find())assertTrue(rows.add(matcher.group(1)),"Duplicate row: "+matcher.group(1));
+        Set<String> registered=new HashSet<>();
+        for(String owner:new String[]{"Visual","Tweaks"}){
+            String ownerSource=configs.substring(configs.indexOf("public static final class "+owner));
+            collectRegistered(registered,ownerSource,"IConfigBase> OPTIONS=ImmutableList.of(","Configs."+owner+".");
+        }
+        collectRegistered(registered,read("src/main/java/ddstweak/config/Hotkeys.java"),
+                "HOTKEY_LIST=ImmutableList.of(","Hotkeys.");
+        for(String internal:new String[]{"MATERIAL_REGIONS_VISIBLE","MATERIAL_REMOTE_RESTOCK_ENABLED","SCHEMATIC_SUPPLY_MODE"})
+            assertTrue(registered.remove("Configs.Tweaks."+internal),internal);
+        assertEquals(registered,rows,"Every registered player-facing option has one GUI home");
+        assertTrue(screen.contains("new CarpetRuleManagerScreen(this)"));
+        assertTrue(screen.contains("new ddstweak.feature.materialsupply.MaterialSupplyManagerScreen(this)"));
     }
 
+    // This test reads the canonical multi-version sources, not a generated target.
+    // ReplayMod's //$$ prefix carries executable code in another supported version.
+    private static String preprocessorCode(String source){
+        return source.replaceAll("(?m)^[\\t ]*//\\$\\$[\\t ]?","")
+                .replaceAll("//[^\\r\\n]*","");
+    }
+
+    @Test void registrationCoverageIncludesVersionedCodeButNotOrdinaryComments(){
+        for(String newline:List.of("\n","\r\n")){
+            String source=String.join(newline,
+                    "HOTKEY_LIST=ImmutableList.of(BASE",
+                    "    //#if MC == 260300",
+                    "    //$$ ,MODERN",
+                    "    // ,NOT_REGISTERED",
+                    "    //#endif",
+                    ");");
+            Set<String> registrations=new HashSet<>();
+            collectRegistered(registrations,source,"HOTKEY_LIST=ImmutableList.of(","Hotkeys.");
+            assertEquals(Set.of("Hotkeys.BASE","Hotkeys.MODERN"),registrations);
+            String rows=String.join(newline,
+                    "c.add(Hotkeys.BASE);",
+                    "    //$$ c.add(Hotkeys.MODERN);",
+                    "    // c.add(Hotkeys.NOT_REGISTERED);");
+            assertTrue(preprocessorCode(rows).contains("c.add(Hotkeys.MODERN);"));
+            assertFalse(preprocessorCode(rows).contains("NOT_REGISTERED"));
+        }
+    }
+
+    private static void collectRegistered(Set<String> result,String source,String anchor,String prefix){
+        int start=source.indexOf(anchor);
+        assertTrue(start>=0,anchor);
+        int end=source.indexOf(");",start);
+        assertTrue(end>start,anchor);
+        String list=preprocessorCode(source.substring(start+anchor.length(),end));
+        var matcher=java.util.regex.Pattern.compile("\\b[A-Z][A-Z0-9_]+\\b").matcher(list);
+        while(matcher.find())assertTrue(result.add(prefix+matcher.group()),prefix+matcher.group());
+    }
 
     @Test void miniHudPreviewSettingIsRegisteredVisibleAndLocalized() throws Exception {
         String configs=read("src/main/java/ddstweak/config/Configs.java");
@@ -112,12 +167,12 @@ final class DDSTweakMalilibRegistrationTest {
         String key="MINIHUD_INDEPENDENT_INVENTORY_PREVIEW";
         assertTrue(configs.contains(key+"=MalilibCompat.bool(\"miniHudIndependentInventoryPreview\",true,VISUAL_KEY)"));
         assertTrue(configs.contains(key+",COMPACT_STATUS_EFFECTS"),"Include in saved Visual options");
-        int visual=screen.indexOf("private static List<IConfigBase> visualConfigs()");
+        int integrations=screen.indexOf("private static List<IConfigBase> integrationConfigs()");
         int client=screen.indexOf("private static List<IConfigBase> clientConfigs()");
-        assertTrue(visual>=0&&client>visual);
-        String visualGroup=screen.substring(visual,client);
-        assertTrue(visualGroup.contains("c.add(Configs.Visual."+key+");"),"Visual tab must expose the option");
-        assertTrue(visualGroup.contains("//#if MC >= 12101"),"Respect the 1.21.1 feature boundary");
+        assertTrue(integrations>=0&&client>integrations);
+        String integrationGroup=screen.substring(integrations,client);
+        assertTrue(integrationGroup.contains("c.add(Configs.Visual."+key+");"),"Integrations tab must expose the option");
+        assertTrue(integrationGroup.contains("//#if MC >= 12101"),"Respect the 1.21.1 feature boundary");
         String prefix="dds-tweak.config.visual.";
         String name="miniHudIndependentInventoryPreview";
         String alias=name.toLowerCase(Locale.ROOT);

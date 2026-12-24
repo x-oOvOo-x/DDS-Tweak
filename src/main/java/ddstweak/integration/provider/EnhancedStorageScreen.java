@@ -57,7 +57,20 @@ public final class EnhancedStorageScreen extends AbstractContainerScreen<Abstrac
      * on the legacy render pipeline. Because this screen replaces vanilla
      * 9-wide storage screens, it must preserve the vanilla tooltip stage too.
      */
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){
+    //$$     net.minecraft.client.Minecraft client=net.minecraft.client.Minecraft.getInstance();
+    //$$     if(MinecraftCompat.screen(client)==this
+    //$$             &&ddstweak.integration.org.playerinventory.OrgPlayerInventoryOpenIntent.session(menu.containerId)!=null
+    //$$             &&ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()){
+    //$$         Object current=MinecraftCompat.screen(client);
+    //$$         if(current!=this&&current instanceof AbstractContainerScreen<?>)
+    //$$             ((AbstractContainerScreen<?>)current).extractRenderState(g);
+    //$$         return;
+    //$$     }
+    //$$     super.extractRenderState(g);
+    //$$ }
+    //#elseif MC >= 260100
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick){super.extractRenderState(g,mouseX,mouseY,partialTick);}
     //#elseif MC >= 12000
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
@@ -75,7 +88,9 @@ public final class EnhancedStorageScreen extends AbstractContainerScreen<Abstrac
     //$$ @Override public void render(int mouseX,int mouseY,float partialTick){renderBackground();super.render(mouseX,mouseY,partialTick);renderTooltip(mouseX,mouseY);}
     //#endif
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){super.extractBackground(g);renderStorageBackground(g);}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick){super.extractBackground(g,mouseX,mouseY,partialTick);renderStorageBackground(g);}
     //#elseif MC >= 12000
     @Override protected void renderBg(GuiGraphics g,float partialTick,int mouseX,int mouseY){renderStorageBackground(g);}

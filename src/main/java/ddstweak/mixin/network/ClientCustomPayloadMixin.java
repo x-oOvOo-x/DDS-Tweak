@@ -39,7 +39,9 @@ public abstract class ClientCustomPayloadMixin {
     @Inject(method="handleCustomPayload(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",at=@At("HEAD"),cancellable=true)
     private void ddsTweak$handleCustomPayload(CustomPacketPayload raw,CallbackInfo ci){
         CarpetRuleClientNetwork.observe(this,raw);
-        if(DdsClientTransports.current().dispatchInbound(this,raw,DdsClientNetwork::handlePayload))ci.cancel();
+        if(DdsClientTransports.current().dispatchInbound(this,raw,DdsClientNetwork::handlePayload)){
+            ci.cancel();
+        }
     }
     //#elseif MC >= 12002
     //$$ @Inject(method="handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V",at=@At("HEAD"),cancellable=true)

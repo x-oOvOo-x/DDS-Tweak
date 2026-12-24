@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(MouseHandler.class)
 public abstract class LegacyContainerScrollMixin {
-    //#if MC < 12102
+    //#if MC < 12102 || MC >= 260400
     @Inject(method="onScroll",at=@At("HEAD"))
     private void ddstweak$silentAutoEatLegacyScroll(long window,double horizontal,double vertical,CallbackInfo ci){
         Minecraft minecraft=Minecraft.getInstance();

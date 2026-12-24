@@ -13,7 +13,7 @@ class CarpetRuleSdf26_3ContractTest {
 
     @Test void legacyVersionsUseCpuRoundedCoverageWithoutGpuSdf() throws Exception {
         String renderer = read("src/main/java/ddstweak/gui/SdfRoundedRectRenderer.java");
-        String style = read("src/main/java/ddstweak/feature/carpetrules/CarpetRuleUiStyle.java");
+        String style = read("src/main/java/ddstweak/gui/DdsManagerUiStyle.java");
         assertTrue(renderer.contains("public static void fill("));
         assertTrue(renderer.contains("public static void outline("));
         assertTrue(renderer.contains("//#elseif MC >= 260100"));

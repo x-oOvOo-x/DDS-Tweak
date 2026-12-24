@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,6 +27,10 @@ final class VersionFeatureBoundaryContractTest {
                 "feature.portals.EndPortalSideRenderingMixin");
         check(features, "shulkerRestock", "Tweaks", "shulkerRestockEnabled",
                 "ddstweak/feature/shulkerrestock/", null, null);
+        check(features, "materialSupply", "Tweaks", "schematicMaterialSupplyEnabled",
+                "ddstweak/feature/materialsupply/", "ddstweak/mixin/feature/materialsupply/", null);
+        check(features, "materialSupply", "Tweaks", "schematicMaterialSupplyEnabled",
+                "ddstweak/integration/dds/schematicinventory/", null, null);
         check(features, "tabFakePlayersLast", "Visual", "tabFakePlayersLast",
                 "ddstweak/feature/tabgroups/", "ddstweak/mixin/feature/tabgroups/", null);
         check(features, "cameraPlayerSelector", "Tweaks", "cameraPlayerSelector",
@@ -43,6 +49,33 @@ final class VersionFeatureBoundaryContractTest {
                 "Sound tracker should use the canonical boundary table, not a parallel condition");
     }
 
+
+    @Test void schematicReplacementAndSmsHaveIndependentMixinPackages() throws Exception {
+        JsonArray features = JsonParser.parseString(
+                Files.readString(Path.of("config/version-capability-boundaries.json"))
+        ).getAsJsonObject().getAsJsonArray("features");
+        JsonObject replacement = null;
+        for (var entry : features) {
+            JsonObject feature = entry.getAsJsonObject();
+            if ("litematicaReplacePreserveState".equals(feature.get("id").getAsString())) replacement = feature;
+        }
+        assertNotNull(replacement);
+        Path javaRoot = Path.of("src/main/java");
+        for (var prefix : replacement.getAsJsonArray("javaPrefixes")) {
+            assertTrue(Files.isDirectory(javaRoot.resolve(prefix.getAsString())), "Capability prefixes must be directories");
+        }
+        String mixins = Files.readString(Path.of("src/main/resources/dds-tweak.mixins.json"));
+        for (String name : new String[]{"EasyPlaceMaterialSupplyMixin", "WorldUtilsMaterialSupplyMixin"}) {
+            String smsPath = "ddstweak/mixin/integration/litematicasms/" + name + ".java";
+            assertTrue(Files.isRegularFile(javaRoot.resolve(smsPath)));
+            assertFalse(Files.exists(javaRoot.resolve("ddstweak/mixin/integration/litematica/" + name + ".java")));
+            for (var prefix : replacement.getAsJsonArray("javaPrefixes")) {
+                assertFalse(smsPath.startsWith(prefix.getAsString()), "SMS must not share the replacement capability boundary");
+            }
+            assertTrue(mixins.contains("\"integration.litematicasms." + name + "\""));
+            assertFalse(replacement.getAsJsonArray("mixins").toString().contains(name));
+        }
+    }
 
     @Test void restockControlsAreVisibleAcrossAllActiveMinecraftVersions() throws Exception {
         JsonObject capabilities = JsonParser.parseString(
@@ -77,18 +110,24 @@ final class VersionFeatureBoundaryContractTest {
                 "SHULKER_RESTOCK_ENABLED", "SHULKER_RESTOCK_MODE", "SHULKER_RESTOCK_WHITELIST",
                 "SHULKER_RESTOCK_BLACKLIST", "SHULKER_RESTOCK_THRESHOLD"
         };
-        String featureRows = screen.substring(screen.indexOf("c.add(Configs.Tweaks.AUTO_EAT_FOOD_BLACKLIST);"),
-                screen.indexOf("c.add(Configs.Tweaks.CONFIRM_ITEM_DROP);"));
-        String parentRows = screen.substring(screen.indexOf("group(parents,Configs.Tweaks.AUTO_LOG_CLEANUP,"),
-                screen.indexOf("group(parents,Configs.Tweaks.SHOW_ORIGINAL_CONFIG_NAME,"));
+        String lastRestockRow = "c.add(Configs.Tweaks.SHULKER_RESTOCK_THRESHOLD);";
+        String lastRestockChild = "Configs.Tweaks.SHULKER_RESTOCK_THRESHOLD);";
+        int rowsStart = screen.indexOf("c.add(Configs.Tweaks.SHULKER_RESTOCK_ENABLED);");
+        int rowsEnd = screen.indexOf(lastRestockRow, rowsStart);
+        int parentsStart = screen.indexOf("group(parents,Configs.Tweaks.AUTO_LOG_CLEANUP,");
+        int parentsEnd = screen.indexOf(lastRestockChild, parentsStart);
+        assertTrue(rowsStart >= 0 && rowsEnd > rowsStart);
+        assertTrue(parentsStart >= 0 && parentsEnd > parentsStart);
+        String integrationRows = screen.substring(rowsStart, rowsEnd + lastRestockRow.length());
+        String parentRows = screen.substring(parentsStart, parentsEnd + lastRestockChild.length());
         for (String option : options) {
             assertTrue(configs.contains("public static final Config"), "Config definition exists");
             assertTrue(configs.contains("SHULKER_RESTOCK_ENABLED,SHULKER_RESTOCK_MODE,SHULKER_RESTOCK_WHITELIST,SHULKER_RESTOCK_BLACKLIST,SHULKER_RESTOCK_THRESHOLD,"),
                     "Every restock setting must be saved in Tweaks.OPTIONS");
-            assertTrue(featureRows.contains("c.add(Configs.Tweaks." + option + ");"), option + " missing from Features tab");
+            assertTrue(integrationRows.contains("c.add(Configs.Tweaks." + option + ");"), option + " missing from Integrations tab");
             assertTrue(parentRows.contains("Configs.Tweaks." + option), option + " missing from disclosure group");
         }
-        assertFalse(featureRows.contains("//#if"), "No version gate may hide supported restock settings");
+        assertFalse(integrationRows.contains("//#if"), "No version gate may hide supported restock settings");
         assertFalse(parentRows.contains("//#if"), "No version gate may remove restock disclosure grouping");
 
         String label = screen.substring(screen.indexOf("protected final void captureOriginalName("),
@@ -102,6 +141,55 @@ final class VersionFeatureBoundaryContractTest {
         assertTrue(screen.contains("private static String restockStatusText()"));
         String init = Files.readString(Path.of("src/main/java/ddstweak/integration/dds/DdsIntegrationBootstrap.java"));
         assertTrue(init.contains("ShulkerRestockClientNetwork.initialize();"));
+        // The adjacent warehouse feature has its own version gate, not the personal restock gate.
+        String normalized = normalizedLines(screen);
+        assertTrue(normalized.contains("//#if MC >= 12111\nc.add(Configs.Tweaks.SCHEMATIC_SUPPLY_ENABLED);"));
+        assertTrue(normalized.contains(lastRestockChild + "\n//#if MC >= 12111\ngroup(parents,Configs.Tweaks.SCHEMATIC_SUPPLY_ENABLED,"));
+        assertTrue(normalizedLines(init).contains("ShulkerRestockClientNetwork.initialize();\n//#if MC >= 12111\nMaterialSupplyProfileClient.initialize();"));
+        assertTrue(normalizedLines(init).contains("SchematicInventoryData.initialize();\nMaterialSupplySmsClient.initialize();\nInventoryQueryClient.initialize();\n//#endif"));
+        String mixinConfig = Files.readString(Path.of("src/main/resources/dds-tweak.mixins.json"));
+        assertTrue(mixinConfig.contains("\"integration.schematicinventory.AbstractContainerMenuAccessor\""));
+        JsonObject materialSupplyBoundary = null;
+        for (var entry : capabilities.getAsJsonArray("features")) {
+            JsonObject feature = entry.getAsJsonObject();
+            if ("materialSupply".equals(feature.get("id").getAsString())) materialSupplyBoundary = feature;
+        }
+        assertNotNull(materialSupplyBoundary);
+        assertTrue(materialSupplyBoundary.getAsJsonArray("javaPrefixes").toString()
+                .contains("ddstweak/mixin/integration/schematicinventory/"));
+    }
+
+    @Test void schematicInventoryMixinRegistrationsShareMaterialSupplyBoundary() throws Exception {
+        JsonArray features = JsonParser.parseString(
+                Files.readString(Path.of("config/version-capability-boundaries.json"))
+        ).getAsJsonObject().getAsJsonArray("features");
+        JsonObject materialSupply = null;
+        for (var entry : features) {
+            JsonObject feature = entry.getAsJsonObject();
+            if ("materialSupply".equals(feature.get("id").getAsString())) materialSupply = feature;
+        }
+        assertNotNull(materialSupply);
+        String prefix = "integration.schematicinventory.";
+        Set<String> bounded = new HashSet<>();
+        for (var entry : materialSupply.getAsJsonArray("mixins")) {
+            String mixin = entry.getAsString();
+            if (mixin.startsWith(prefix)) {
+                assertTrue(bounded.add(mixin), "Duplicate capability Mixin: " + mixin);
+            }
+        }
+
+        JsonArray client = JsonParser.parseString(
+                Files.readString(Path.of("src/main/resources/dds-tweak.mixins.json"))
+        ).getAsJsonObject().getAsJsonArray("client");
+        Set<String> registered = new HashSet<>();
+        for (var entry : client) {
+            String mixin = entry.getAsString();
+            if (mixin.startsWith(prefix)) {
+                assertTrue(registered.add(mixin), "Duplicate registered Mixin: " + mixin);
+            }
+        }
+        assertTrue(registered.contains("integration.schematicinventory.MiniHudMaterialHighlightMixin"));
+        assertEquals(registered, bounded, "Every registered schematic inventory Mixin must share the package boundary");
     }
 
     private static void check(JsonArray features, String id, String owner, String key,

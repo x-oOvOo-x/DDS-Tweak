@@ -122,10 +122,10 @@ final class CarpetRuleLegacyGameRulesTest {
                 "Only 1.16.5 uses the verified wide-button background workaround");
         assertTrue(history.contains("//#else\n        //$$ addCompat(restoreButton);"),
                 "1.14/1.15 keep their working native button rendering");
-        assertTrue(history.contains("if(restoreButton.visible){"));
+        assertTrue(history.contains("if(MinecraftCompat.isWidgetVisible(restoreButton)){"));
         assertTrue(history.contains("CarpetRuleUiStyle.toolbarButton(g,font,"));
         assertTrue(history.contains("restoreButton.active,false)"));
-        assertTrue(history.contains("restoreButton.active=restoreButton.visible&&canRestore(op)"),
+        assertTrue(history.contains("restoreButton.active=MinecraftCompat.isWidgetVisible(restoreButton)&&canRestore(op)"),
                 "Painted buttons must preserve actual permission gating");
     }
 }

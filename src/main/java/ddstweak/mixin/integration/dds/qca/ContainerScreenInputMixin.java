@@ -72,7 +72,9 @@ public abstract class ContainerScreenInputMixin implements DdsQcaMouseInputBridg
 
     @Unique private boolean ddsTweak$handleMouseClicked(double mouseX,double mouseY,int button){
         Minecraft mc=Minecraft.getInstance();if(mc.player==null)return false;boolean creative=(Object)this instanceof CreativeModeInventoryScreen;
-        if(creative&&DdsQcaClientNetwork.creativeStoragePending(menu))return true;if(ddsTweak$isRightMouseButton(button))ddsTweak$resetGesture();if(!ddsTweak$isRightMouseButton(button))return false;
+        if(!ddsTweak$isRightMouseButton(button))return false;
+        ddsTweak$resetGesture();
+        if(creative&&DdsQcaClientNetwork.creativeStoragePending(menu))return true;
         ItemStack carried=MinecraftCompat.carried(menu,mc.player);Slot slot=ddsTweak$getSlot(mouseX,mouseY);if(creative&&DdsQcaClient.isCreativePickerScreen())return false;
         if(carried.isEmpty()){if(creative){int i=DdsQcaClient.creativeInventoryOpenSlot(slot,mc.player);if(i>=0&&DdsQcaClientNetwork.sendOpenInventorySlot(i))return true;}else if(DdsQcaClient.canUseDedicatedOpenSlot(menu,slot,mc.player)){int id=menu.slots.indexOf(slot);if(id>=0&&DdsQcaClientNetwork.sendOpenSlot(menu,id)){if(menu instanceof UnifiedPlayerInventoryMirrorMenu&&DdsQcaItems.kindOf(slot.getItem())==DdsQcaItems.MenuKind.ENDER_CHEST)PlayerInventoryOpenContext.expectEnder(((UnifiedPlayerInventoryMirrorMenu)menu).context());return true;}}}
         if(creative){int i=DdsQcaClient.creativeInventoryStorageSlot(slot,mc.player,carried);if(i<0)return false;DdsQcaClientNetwork.beginCreativeStorageGesture();if(!DdsQcaClientNetwork.sendCreativeStorageSlot(i,mc.player,menu,carried))return false;if(DdsQcaItems.isStorageHostCandidate(carried)){ddsTweak$creativeStorageGesture=ddsTweak$storageRightDown=true;ddsTweak$storageDragMode=slot.getItem().isEmpty()?DdsQcaClient.StorageDragMode.EXTRACT:DdsQcaClient.StorageDragMode.ABSORB;ddsTweak$visitedStorageSlots.add(i);}return true;}
@@ -100,5 +102,12 @@ public abstract class ContainerScreenInputMixin implements DdsQcaMouseInputBridg
         return button == 1;
         //#endif
     }
+    //#if MC >= 260400
+    //$$ @Unique private Slot ddsTweak$getSlot(double mouseX,double mouseY){
+    //$$     AbstractContainerScreen<?> screen=(AbstractContainerScreen<?>)(Object)this;
+    //$$     return MinecraftCompat.hoveredSlot(screen);
+    //$$ }
+    //#else
     @Unique private Slot ddsTweak$getSlot(double mouseX,double mouseY){double x=mouseX-leftPos,y=mouseY-topPos;for(Slot slot:menu.slots)if(x>=slot.x&&x<slot.x+16&&y>=slot.y&&y<slot.y+16)return slot;return null;}
+    //#endif
 }

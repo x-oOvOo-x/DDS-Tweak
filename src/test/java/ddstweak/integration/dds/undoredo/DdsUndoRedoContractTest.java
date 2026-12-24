@@ -35,7 +35,7 @@ final class DdsUndoRedoContractTest {
         assertFalse(callbacks.contains("//#if MC >= 12109\n        Hotkeys.DDS_UNDO"),
                 "The Undo/Redo callbacks must also be registered on legacy targets");
         assertFalse(screen.contains("//#if MC >= 12109\n        c.add(Hotkeys.DDS_UNDO)"),
-                "Undo/Redo must remain visible in the legacy Client tab");
+                "Undo/Redo must remain visible in the legacy Integrations tab");
         assertTrue(hotkeys.contains("DDS_UNDO,DDS_REDO"));
         assertTrue(callbacks.contains("Hotkeys.DDS_UNDO.getKeybind().setCallback"));
         assertTrue(callbacks.contains("Hotkeys.DDS_REDO.getKeybind().setCallback"));
@@ -51,13 +51,18 @@ final class DdsUndoRedoContractTest {
         assertTrue(keys.contains("hotkey(\"ddsUndo\",\"LEFT_CONTROL,Z\",KEY)"));
         assertTrue(keys.contains("hotkey(\"ddsRedo\",\"LEFT_CONTROL,LEFT_ALT,Z\",KEY)"));
         assertTrue(keys.contains("DDS_UNDO,DDS_REDO"));
-        String client=screen.substring(screen.indexOf("private static List<IConfigBase> clientConfigs()"));
-        assertTrue(client.contains("c.add(Hotkeys.DDS_UNDO)"));
-        assertTrue(client.contains("c.add(Hotkeys.DDS_REDO)"));
-        assertTrue(callbacks.contains("DdsLocalOwnershipResolver.current().tweakOwnsFeatureClient()"));
+        String integrations=screen.substring(screen.indexOf("private static List<IConfigBase> integrationConfigs()"),
+                screen.indexOf("private static List<IConfigBase> clientConfigs()"));
+        assertTrue(integrations.contains("c.add(Hotkeys.DDS_UNDO)"));
+        assertTrue(integrations.contains("c.add(Hotkeys.DDS_REDO)"));
+        assertTrue(callbacks.contains("ownership.tweakOwnsFeatureClient()"));
+        assertTrue(callbacks.contains("DdsLocalOwnershipResolver.current()"));
         assertTrue(callbacks.contains("mc.player.isCreative()"));
-        assertTrue(callbacks.contains("mc.getConnection()!=null"));
-        assertTrue(callbacks.contains("MinecraftCompat.screen(mc)==null"));
+        assertTrue(callbacks.contains("mc.getConnection()==null"));
+        assertTrue(callbacks.contains("MinecraftCompat.screen(mc)!=null"));
+        assertTrue(callbacks.contains("DdsClientNetwork.canTakeOverInput(DdsUndoRedoPackets.UNDO_C2S)"));
+        assertTrue(callbacks.contains("DdsClientNetwork.canTakeOverInput(DdsUndoRedoPackets.REDO_C2S)"));
+        assertTrue(callbacks.contains("if(!ownership.tweakOwnsFeatureClient()||!undoReady||!redoReady)return false;"));
         assertTrue(callbacks.contains("DdsUndoRedoClientNetwork.sendUndo()"));
         assertTrue(callbacks.contains("DdsUndoRedoClientNetwork.sendRedo()"));
         assertTrue(callbacks.contains("DDS_UNDO.getStringValue().equals(Hotkeys.DDS_REDO.getStringValue())"));

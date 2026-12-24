@@ -42,6 +42,10 @@ public final class LitematicaReplaceAvailability {
             case "26.1.2" -> inRange(version, "0.27.", 8, 15);
             case "26.2" -> inRange(version, "0.28.", 2, 9);
             case "26.3" -> inRange(version, "0.29.", 0, 2);
+            // 0.30.2 declares Minecraft >=26.4 and fixes native material-list counting.
+            // Keep the original 26.4 endpoint; do not open the superseded 0.30.1.
+            case "26.4" -> "0.30.0".equals(version) || "0.30.2".equals(version);
+            case "26.4.1" -> "0.30.2".equals(version);
             default -> false;
         };
     }

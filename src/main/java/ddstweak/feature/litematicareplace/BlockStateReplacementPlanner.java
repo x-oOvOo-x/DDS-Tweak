@@ -102,6 +102,13 @@ public final class BlockStateReplacementPlanner {
         }
     }
 
+    /** Air replacement belongs to Litematica's native task, not state mapping.
+     * 涉及空气时由投影原生任务处理，不进行状态映射。
+     */
+    public static boolean usesNativeAirReplacement(BlockState source, BlockState target) {
+        return source.isAir() || target.isAir();
+    }
+
     public static List<Replacement> plan(Block source, Block target) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(target, "target");

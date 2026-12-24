@@ -2,6 +2,12 @@ package ddstweak.integration.dds;
 
 import ddstweak.integration.dds.fakeplayer.client.DdsBuiltinResourcePackCompat;
 import ddstweak.feature.shulkerrestock.ShulkerRestockClientNetwork;
+//#if MC >= 12111
+import ddstweak.feature.materialsupply.MaterialSupplyProfileClient;
+import ddstweak.feature.materialsupply.MaterialSupplySmsClient;
+import ddstweak.integration.dds.schematicinventory.InventoryQueryClient;
+import ddstweak.integration.dds.schematicinventory.SchematicInventoryData;
+//#endif
 import ddstweak.integration.dds.undoredo.DdsUndoRedoClientNetwork;
 import ddstweak.integration.dds.qca.DdsQcaClientNetwork;
 import ddstweak.integration.dds.fakeplayer.DdsFakePlayerIdentityClient;
@@ -29,6 +35,12 @@ public final class DdsIntegrationBootstrap {
         PlayerInventorySessionState.initialize();
         DdsBuiltinResourcePackCompat.register();
         ShulkerRestockClientNetwork.initialize();
+        //#if MC >= 12111
+        MaterialSupplyProfileClient.initialize();
+        SchematicInventoryData.initialize();
+        MaterialSupplySmsClient.initialize();
+        InventoryQueryClient.initialize();
+        //#endif
         DdsFakePlayerIdentityClient.initialize();
         //#if MC >= 12111
         FakePlayerDistanceClient.initialize();
@@ -56,6 +68,12 @@ public final class DdsIntegrationBootstrap {
             FakePlayerDistanceClient.onClientTick();
             //#endif
             ShulkerRestockClientNetwork.onClientTick();
+            //#if MC >= 12111
+            MaterialSupplyProfileClient.onClientTick();
+            MaterialSupplySmsClient.onClientTick();
+            InventoryQueryClient.onClientTick();
+            SchematicInventoryData.onClientTick(client);
+            //#endif
             DdsFakePlayerClientNetwork.onClientTick();
             DdsQcaClientNetwork.onClientTick();
         });

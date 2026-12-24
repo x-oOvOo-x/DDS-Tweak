@@ -29,7 +29,22 @@ public final class OrgFakePlayerIdentityClient {
         DdsClientSessionHooks.registerConnectionResetHook(OrgFakePlayerIdentityClient::clear);
         initialized=true;
     }
-    public static boolean isFake(UUID uuid){return uuid!=null&&FAKE.contains(uuid);}
+    public static boolean isFake(UUID uuid){return uuid!=null&&(FAKE.contains(uuid)||InstalledOrg.FAKE_PLAYERS.contains(uuid));}
+
+    // Org 自己接收同步包时，直接读取其实时 UUID 集合，不重复注册网络接收器。
+    private static final class InstalledOrg {
+        private static final Set<?> FAKE_PLAYERS=readRegistry();
+        private static Set<?> readRegistry(){
+            for(String name:new String[]{"boat.carpetorgaddition.client.util.ClientUtils","org.carpetorgaddition.client.util.ClientUtils"}){
+                try{
+                    Object value=Class.forName(name,false,OrgFakePlayerIdentityClient.class.getClassLoader())
+                            .getField("FAKE_PLAYERS").get(null);
+                    if(value instanceof Set<?>)return (Set<?>)value;
+                }catch(ReflectiveOperationException|LinkageError|SecurityException ignored){}
+            }
+            return java.util.Collections.emptySet();
+        }
+    }
     public static void receive(UUID uuid,boolean fake){if(uuid==null)return;if(fake)FAKE.add(uuid);else FAKE.remove(uuid);}
     public static void clear(){FAKE.clear();}
 }

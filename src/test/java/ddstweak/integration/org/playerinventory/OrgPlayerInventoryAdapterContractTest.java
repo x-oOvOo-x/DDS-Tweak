@@ -12,7 +12,10 @@ final class OrgPlayerInventoryAdapterContractTest{
         String adapter=read("ddstweak/integration/org/playerinventory/OrgPlayerInventoryAdapter.java");
         assertTrue(adapter.contains("carpet_Org_Addition$isOldPlayerInventoryScreen"));
         assertTrue(adapter.contains("carpet_Org_Addition$isWithButton"));
-        assertTrue(adapter.contains("boat.carpetorgaddition.client.util.ClientUtils"));
+        String identity=read("ddstweak/integration/org/playerinventory/OrgFakePlayerIdentityClient.java");
+        assertTrue(identity.contains("boat.carpetorgaddition.client.util.ClientUtils"));
+        assertTrue(identity.contains("InstalledOrg.FAKE_PLAYERS.contains(uuid)"));
+        assertTrue(adapter.contains("return PlayerIdentityResolver.resolve(uuid);"));
         assertTrue(adapter.contains("ORG_INVENTORY_V1"));
         assertTrue(adapter.contains("ORG_CONTROLS_V1"));
         assertFalse(adapter.contains("DdsFakePlayer"));
@@ -32,7 +35,7 @@ final class OrgPlayerInventoryAdapterContractTest{
         String adapter=read("ddstweak/integration/org/playerinventory/OrgPlayerInventoryAdapter.java");
         String coordinator=read("ddstweak/integration/provider/ProviderPlayerInventoryScreenCoordinator.java");
         String menu=read("ddstweak/mixin/fakeplayer/MenuScreensMixin.java");
-        int modern=adapter.indexOf("//#if MC >= 260100");
+        int modern=adapter.indexOf("//#if MC >= 260100",adapter.indexOf("public static PlayerInventoryContext tryContext"));
         int legacy=adapter.indexOf("//#else",modern);
         assertTrue(modern>=0&&legacy>modern);
         String rule=adapter.substring(modern,legacy);
@@ -349,7 +352,11 @@ final class OrgPlayerInventoryAdapterContractTest{
         assertTrue(adapter.contains("PlayerInventoryLayouts.ORG_ENDER_3_V1,false"));
         assertTrue(adapter.contains("PlayerInventoryTargetState.ONLINE"));
         assertTrue(intent.contains("OrgPlayerInventoryAdapter.isClickedEnderTitle(type,title,previous.name)"));
-        assertTrue(intent.contains("previous.menuSource=gca?SOURCE_GCA:SOURCE_ORG_ENDER"));
+        assertTrue(intent.contains("previous.menuSource=gca?SOURCE_GCA:orgEnder?SOURCE_ORG_ENDER:SOURCE_ORG_INVENTORY"));
+        assertTrue(intent.contains("pending.menuSource!=SOURCE_ORG_INVENTORY"));
+        assertTrue(adapter.contains("type==MenuType.GENERIC_9x6&&hasOrgPlayerMarker(title,name)"));
+        assertTrue(adapter.contains("GcaPlayerInteractionIntent.consumeOrgInventory(containerId)"));
+        assertTrue(adapter.contains("OrgPlayerInventoryOpenIntent.bindClickedInventory(containerId,type,title,clicked.uuid(),clicked.name())"));
         assertTrue(intent.contains("previous.containerId!=containerId"));
         assertTrue(dispatch.indexOf("GcaPlayerInteractionIntent.observeMenu(type,containerId,title)")
                 <dispatch.indexOf("OrgPlayerInventoryAdapter.observeMenu(type,containerId,title)"));

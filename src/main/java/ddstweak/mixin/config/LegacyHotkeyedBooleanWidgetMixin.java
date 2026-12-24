@@ -142,11 +142,21 @@ public abstract class LegacyHotkeyedBooleanWidgetMixin extends WidgetConfigOptio
             this.host=host;
         }
 
+        //#if MC >= 260400
+        //$$ @Override public boolean handleAction(ButtonBase button,int mouseButton){
+        //$$     if(mouseButton!=fi.dy.masa.malilib.util.input.ScanCodes.OFFSET_MOUSE_LEFT)return false;
+        //$$     config.resetToDefault();
+        //$$     host.getButtonPressListener().handleAction(button,mouseButton);
+        //$$     updateButtons();
+        //$$     return true;
+        //$$ }
+        //#else
         @Override public void actionPerformedWithButton(ButtonBase button,int mouseButton){
             config.resetToDefault();
             host.getButtonPressListener().actionPerformedWithButton(button,mouseButton);
             updateButtons();
         }
+        //#endif
 
         @Override public void updateButtons(){
             booleanButton.updateDisplayString();

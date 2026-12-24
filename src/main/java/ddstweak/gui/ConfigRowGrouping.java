@@ -13,6 +13,8 @@ import java.util.function.ToIntFunction;
 final class ConfigRowGrouping {
     static final float DEFAULT_NAME_SCALE=0.65f;
     static final float MAX_NAME_SCALE=1.0f;
+    static final int SECTION_HEADER_HEIGHT=14;
+    private static final int SECTION_GAP=8;
 
     private ConfigRowGrouping(){}
 
@@ -21,12 +23,46 @@ final class ConfigRowGrouping {
      * 搜索时显示折叠子项，但不改变配置值。
      */
     static <T> List<T> visible(List<T> options,Map<T,T> parents,Set<T> expanded,boolean searching){
+        if(searching)return new ArrayList<>(options);
         List<T> rows=new ArrayList<>(options.size());
         for(T option:options){
             T parent=parents.get(option);
-            if(parent==null||searching||expanded.contains(parent))rows.add(option);
+            while(parent!=null&&expanded.contains(parent))parent=parents.get(parent);
+            if(parent==null)rows.add(option);
         }
         return rows;
+    }
+
+    /** Count all ancestors so nested disclosure uses the same indentation in layout and rendering. */
+    static <T> int depth(T option,Map<T,T> parents){
+        int depth=0;
+        for(T parent=parents.get(option);parent!=null;parent=parents.get(parent))depth++;
+        return depth;
+    }
+
+    /**
+     * Wrap native navigation buttons without dropping an entry.
+     * 导航按钮按可用宽度换行，不丢弃入口。
+     */
+    static List<int[]> navigationPositions(int availableWidth,List<Integer> widths){
+        List<int[]> positions=new ArrayList<>(widths.size());
+        int x=0,y=0;
+        for(int width:widths){
+            if(x>0&&x+width>availableWidth){x=0;y+=22;}
+            positions.add(new int[]{x,y});
+            x+=width+2;
+        }
+        return positions;
+    }
+
+    /** Only boundaries between nonempty sections receive extra vertical space. */
+    static int sectionHeaderHeight(boolean first){
+        return SECTION_HEADER_HEIGHT+(first?0:SECTION_GAP);
+    }
+
+    /** Align the divider with the native Reset button, bounded by the list viewport. */
+    static int sectionDividerWidth(int entryWidth,int labelWidth,int configWidth,int labelGap,int resetGap,int resetWidth){
+        return Math.max(0,Math.min(entryWidth-4,labelWidth+labelGap+configWidth+resetGap+resetWidth));
     }
 
     /**
@@ -36,7 +72,7 @@ final class ConfigRowGrouping {
     static <T> int maxLabelWidth(List<T> visible,Map<T,T> parents,ToIntFunction<T> textWidth,int childIndent){
         int width=0;
         for(T option:visible){
-            width=Math.max(width,textWidth.applyAsInt(option)+(parents.containsKey(option)?childIndent:0));
+            width=Math.max(width,textWidth.applyAsInt(option)+depth(option,parents)*childIndent);
         }
         return width;
     }

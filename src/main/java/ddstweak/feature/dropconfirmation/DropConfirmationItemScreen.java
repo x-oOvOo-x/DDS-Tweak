@@ -192,7 +192,10 @@ public final class DropConfirmationItemScreen extends Screen {
         //#endif
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics){super.extractBackground(graphics);renderBase(graphics);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics){super.extractRenderState(graphics);renderOverlay(graphics,graphics.mouseX(),graphics.mouseY());}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){super.extractBackground(graphics,mouseX,mouseY,partialTick);renderBase(graphics);}
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){super.extractRenderState(graphics,mouseX,mouseY,partialTick);renderOverlay(graphics,mouseX,mouseY);}
     //#elseif MC >= 12002

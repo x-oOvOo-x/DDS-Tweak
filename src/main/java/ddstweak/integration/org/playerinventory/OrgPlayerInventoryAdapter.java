@@ -12,7 +12,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.*;
 
@@ -28,7 +27,6 @@ public final class OrgPlayerInventoryAdapter{
             org.apache.logging.log4j.LogManager.getLogger("ddstweak.playerinventory");
     private static final String OLD_MARKER="carpet_Org_Addition$isOldPlayerInventoryScreen";
     private static final String BUTTON_MARKER="carpet_Org_Addition$isWithButton";
-    private static final String[] CLIENT_UTILS={"boat.carpetorgaddition.client.util.ClientUtils","org.carpetorgaddition.client.util.ClientUtils"};
     private OrgPlayerInventoryAdapter(){}
 
     /**
@@ -54,6 +52,13 @@ public final class OrgPlayerInventoryAdapter{
                         PlayerInventoryLayouts.ORG_ENDER_3_V1,false);
             }
         }
+        //#endif
+        //#if MC >= 260100
+        //$$ // 右键打开的六行背包也应先绑定目标，再等待 Org 的真实布局标记。
+        //$$ if(session==null&&type==MenuType.GENERIC_9x6){
+        //$$     GcaPlayerInteractionIntent.Target clicked=GcaPlayerInteractionIntent.consumeOrgInventory(containerId);
+        //$$     if(clicked!=null)session=OrgPlayerInventoryOpenIntent.bindClickedInventory(containerId,type,title,clicked.uuid(),clicked.name());
+        //$$ }
         //#endif
         PlayerInventoryContext trusted=trustedReturnContext(containerId,session);
         if(trusted!=null)return trusted;
@@ -147,6 +152,9 @@ public final class OrgPlayerInventoryAdapter{
      * click/hover player identity metadata, unlike a plain chest title. */
     public static boolean isClickedEnderTitle(MenuType<?> type,Component title,String name){
         return type==MenuType.GENERIC_9x3&&hasOrgPlayerMarker(title,name);
+    }
+    public static boolean isClickedInventoryTitle(MenuType<?> type,Component title,String name){
+        return type==MenuType.GENERIC_9x6&&hasOrgPlayerMarker(title,name);
     }
     static boolean hasOrgPlayerMarker(Component title,String name){
         if(title==null||!CarpetPlayerCommandBridge.validTargetName(name))return false;
@@ -267,23 +275,11 @@ public final class OrgPlayerInventoryAdapter{
     }
     private static PlayerInventoryTargetType fake(UUID uuid){
         if(uuid==null)return PlayerInventoryTargetType.UNKNOWN;
-        PlayerInventoryTargetType synced=PlayerIdentityResolver.resolve(uuid);
-        if(synced!=PlayerInventoryTargetType.UNKNOWN)return synced;
-        return OrgFakePlayerIdentityClient.isFake(uuid)||isOrgFake(uuid)?PlayerInventoryTargetType.FAKE:PlayerInventoryTargetType.UNKNOWN;
+        return PlayerIdentityResolver.resolve(uuid);
     }
     private static boolean marker(Object target,String name){
         try{Method method=target.getClass().getMethod(name);Object value=method.invoke(target);return value instanceof Boolean&&((Boolean)value);}
         catch(ReflectiveOperationException|LinkageError|SecurityException ignored){return false;}
-    }
-    private static boolean orgRegistryAvailable(){for(String className:CLIENT_UTILS)try{Class.forName(className,false,OrgPlayerInventoryAdapter.class.getClassLoader());return true;}catch(ClassNotFoundException|LinkageError|SecurityException ignored){}return false;}
-    private static boolean isOrgFake(UUID uuid){
-        if(uuid==null)return false;
-        for(String className:CLIENT_UTILS)try{
-            Class<?> type=Class.forName(className,false,OrgPlayerInventoryAdapter.class.getClassLoader());
-            Field field=type.getField("FAKE_PLAYERS");Object value=field.get(null);
-            if(value instanceof Set<?> && ((Set<?>)value).contains(uuid))return true;
-        }catch(ReflectiveOperationException|LinkageError|SecurityException ignored){}
-        return false;
     }
     private static final class Identity{
         private final UUID uuid;private final String name;private final PlayerInventoryTargetType type;private final PlayerInventoryTargetState state;

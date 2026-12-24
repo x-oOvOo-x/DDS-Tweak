@@ -3,7 +3,6 @@ package ddstweak.integration.ommc;
 import ddstweak.integration.dds.playerinventory.PlayerInventorySortRanges;
 import ddstweak.integration.dds.playerinventory.PlayerInventorySlotPolicy;
 import ddstweak.integration.dds.playerinventory.menu.UnifiedPlayerInventoryMirrorMenu;
-import ddstweak.mixin.fakeplayer.AbstractContainerScreenAccessor;
 import ddstweak.platform.minecraft.MinecraftCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -86,7 +85,7 @@ public final class OmmcSortCompatibility {
         int[] range=null;
         if(screenMirror&&menu!=null&&screen.getMenu()==menu&&player==mc.player
                 &&syncId==menu.containerId&&gameMode==mc.gameMode){
-            Slot hovered=((AbstractContainerScreenAccessor)screen).ddsTweak$getHoveredSlot();
+            Slot hovered=MinecraftCompat.hoveredSlot(screen);
             range=PlayerInventorySlotPolicy.sortableRange(menu,menu.slots.indexOf(hovered));
         }
         boolean valid=range!=null&&merges!=null&&swaps!=null;
@@ -159,7 +158,7 @@ public final class OmmcSortCompatibility {
         int[] range=null;
         if(screenMirror&&menu!=null&&screen.getMenu()==menu&&player==mc.player
                 &&syncId==menu.containerId&&gameMode==mc.gameMode){
-            Slot hovered=((AbstractContainerScreenAccessor)screen).ddsTweak$getHoveredSlot();
+            Slot hovered=MinecraftCompat.hoveredSlot(screen);
             range=PlayerInventorySlotPolicy.sortableRange(menu,menu.slots.indexOf(hovered));
         }
         boolean valid=range!=null&&merges!=null&&swaps!=null;

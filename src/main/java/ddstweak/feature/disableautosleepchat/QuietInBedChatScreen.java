@@ -1,5 +1,7 @@
 package ddstweak.feature.disableautosleepchat;
 
+import ddstweak.platform.minecraft.MinecraftCompat;
+
 //#if MC >= 260102
 //$$ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //#elseif MC >= 12000
@@ -39,10 +41,19 @@ public final class QuietInBedChatScreen extends InBedChatScreen {
     protected void init() {
         super.init();
         this.input.active=false;
-        this.input.visible=false;
+        MinecraftCompat.setWidgetVisible(this.input,false);
     }
 
-    //#if MC >= 260102
+    //#if MC >= 260400
+    //$$ @Override
+    //$$ public void extractRenderState(GuiGraphicsExtractor graphics) {
+    //$$     for (GuiEventListener child : this.children()) {
+    //$$         if (child != this.input && child instanceof Renderable) {
+    //$$             ((Renderable)child).extractRenderState(graphics);
+    //$$         }
+    //$$     }
+    //$$ }
+    //#elseif MC >= 260102
     //$$ @Override
     //$$ public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
     //$$     for (GuiEventListener child : this.children()) {

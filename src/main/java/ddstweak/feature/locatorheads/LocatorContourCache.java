@@ -4,7 +4,14 @@ package ddstweak.feature.locatorheads;
 import com.mojang.blaze3d.platform.NativeImage;
 import ddstweak.DDSTweakReference;
 import net.minecraft.client.Minecraft;
+//#if MC >= 260400
+//$$ import com.mojang.blaze3d.systems.RenderSystem;
+//$$ import com.mojang.renderpearl.api.textures.FilterMode;
+//$$ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+//$$ import net.minecraft.client.renderer.texture.TextureResources;
+//#else
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//#endif
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
@@ -83,7 +90,13 @@ public final class LocatorContourCache {
         boolean sessionChanged=connection!=client.getConnection();
         int previousMasks=MASKS.size();
         clearTextures(client);
+        //#if MC >= 260400
+        //$$ // Downloaded textures no longer retain CPU pixels; keep bounded content-keyed snapshots.
+        //$$ // 已下载纹理不再保留 CPU 像素；保留有容量上限的内容键快照。
+        //$$ ALPHAS.invalidateBundled();
+        //#else
         ALPHAS.clear();
+        //#endif
         // Keep the current identity so a skin uploaded after F3+T is not erased
         // again on the next tick or contour draw.
         connection=client.getConnection();
@@ -136,7 +149,9 @@ public final class LocatorContourCache {
         // tracking it (including textures loaded from its disk cache).
         // DynamicTexture retains CPU NativeImage pixels; sampling them here
         // costs no GPU readback and is only needed once per missing skin.
+        //#if MC < 260400
         if(alpha==null)alpha=readRegisteredSkin(client,skin);
+        //#endif
         if(alpha==null){
             if(TRACE)missing++;
             return null;
@@ -159,9 +174,22 @@ public final class LocatorContourCache {
         //#else
         //$$ ResourceLocation id=ResourceLocation.fromNamespaceAndPath(DDSTweakReference.MOD_ID,"locator_contour/"+Long.toHexString(++sequence));
         //#endif
+        //#if MC >= 260400
+        //$$ try(pixels){
+        //$$     var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        //$$     var texture=TextureResources.from2dImage(id::toString,pixels,sampler);
+        //$$     try{
+        //$$         client.getTextureManager().registerProvider(id,new ExternalTextureProvider(texture));
+        //$$     }catch(RuntimeException error){
+        //$$         texture.close();
+        //$$         throw error;
+        //$$     }
+        //$$ }
+        //#else
         DynamicTexture texture=new DynamicTexture(()->"DDS Locator Heads outline",pixels);
         client.getTextureManager().register(id,texture);
         texture.upload();
+        //#endif
         if(TRACE)uploads++;
         MASKS.put(key,new Entry(id,alpha));
         while(MASKS.size()>MAX_TEXTURES){
@@ -172,6 +200,7 @@ public final class LocatorContourCache {
         return id;
     }
 
+    //#if MC < 260400
     /** Recover cached player skins without downloading or reading GPU memory. */
     //#if MC >= 12111
     private static LocatorContourMask.SkinAlpha readRegisteredSkin(Minecraft client,Identifier skin){
@@ -192,6 +221,8 @@ public final class LocatorContourCache {
             return null;
         }
     }
+
+    //#endif
 
     /**
      * Vanilla default skins live in resources instead of the download cache.

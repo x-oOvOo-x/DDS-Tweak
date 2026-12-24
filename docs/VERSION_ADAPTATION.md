@@ -1144,3 +1144,7 @@ The Visual option `miniHudCdaBeaconRange` is available from 1.17.1: historical M
 The MiniHUD beacon integration patches its existing handheld and placed-beacon renderers. Source compatibility has been inspected on MiniHUD 1.21.11 and 26.3, but runtime Mixin verification, especially compiler-generated placed-beacon lambda names, must be completed before claiming supported MiniHUD binary compatibility.
 
 The complete DT active target set remains 21 versions for build/regression. On user decision, 1.14.4–1.16.5 are **explicitly out of scope** for MiniHUD beacon display compatibility: historical MiniHUD has no corresponding renderer, and no fallback renderer or feature toggles are to be developed for those versions. CDA's server rule availability is separate from MiniHUD's visual capability.
+
+## Minecraft 26.4.1 正式支持
+
+独立编译与运行验收、依赖及 ownership 发布边界见 [26.4.1 适配记录](compatibility/26.4.1.md)。

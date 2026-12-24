@@ -29,7 +29,7 @@ final class CarpetRuleHotkeyContractTest {
         assertFalse(callbacks.contains("isModLoaded(\"carpet-dds-addition\")"));
     }
 
-    @Test void clientTabShowsBothGlobalScreenShortcuts() throws Exception {
+    @Test void screenShortcutsFollowTheirOwningTabs() throws Exception {
         String screen=source("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java");
         String features=screen.substring(screen.indexOf("private static List<IConfigBase> featureConfigs()"),
                 screen.indexOf("private static List<IConfigBase> tweakConfigs()"));
@@ -38,7 +38,10 @@ final class CarpetRuleHotkeyContractTest {
         assertFalse(features.contains("Hotkeys.OPEN_CONFIG_SCREEN"));
         assertFalse(features.contains("Hotkeys.OPEN_CARPET_RULE_MANAGER"));
         assertTrue(client.contains("c.add(Hotkeys.OPEN_CONFIG_SCREEN);"));
-        assertTrue(client.contains("c.add(Hotkeys.OPEN_CARPET_RULE_MANAGER);"));
+        assertFalse(client.contains("Hotkeys.OPEN_CARPET_RULE_MANAGER"));
+        String integrations=screen.substring(screen.indexOf("private static List<IConfigBase> integrationConfigs()"),
+                screen.indexOf("private static List<IConfigBase> clientConfigs()"));
+        assertTrue(integrations.contains("c.add(Hotkeys.OPEN_CARPET_RULE_MANAGER);"));
     }
 
     @Test void bothCurrentAndLegacyMalilibTranslationKeysExist() throws Exception {

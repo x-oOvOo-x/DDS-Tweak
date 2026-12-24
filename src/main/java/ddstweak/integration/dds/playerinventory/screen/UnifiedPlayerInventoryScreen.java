@@ -1,10 +1,17 @@
 package ddstweak.integration.dds.playerinventory.screen;
 
+import ddstweak.gui.MouseButtonHint;
 import ddstweak.DDSTweak;
 import ddstweak.integration.dds.playerinventory.*;
 import ddstweak.integration.dds.playerinventory.menu.UnifiedPlayerInventoryMirrorMenu;
 //#if MC >= 12108
 import ddstweak.integration.dds.playerinventory.ItemScrollerDirectTransfer;
+//#endif
+import ddstweak.gui.tooltip.TooltipLine;
+//#if MC >= 12106
+import ddstweak.gui.tooltip.TooltipContentComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 //#endif
 import ddstweak.platform.minecraft.MinecraftCompat;
 import ddstweak.platform.minecraft.ScreenRenderCompat;
@@ -17,6 +24,9 @@ import net.minecraft.client.gui.GuiGraphics;
 //$$ import com.mojang.blaze3d.vertex.PoseStack;
 //#endif
 import net.minecraft.client.gui.components.EditBox;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.components.inventory.SlotWidget;
+//#endif
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 //#if MC >= 12109
@@ -67,7 +77,24 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
     }
     private boolean isInventory(){return menu.kind()!=PlayerInventoryKind.ENDER_CHEST;}private boolean isEnder(){return menu.kind()==PlayerInventoryKind.ENDER_CHEST;}
 
+    //#if MC >= 260400
+    //$$ @Override public void init(){
+    //$$     super.init();buttons.clear();attackInterval=useInterval=null;
+    //$$     if(isEnder()){topPos+=TOOLBAR_HEIGHT;updateSlotWidgets();initEnder();}else initInventory();
+    //$$ }
+    //$$ @Override public void updateSlotWidgets(){
+    //$$     List<SlotWidget> widgets=new ArrayList<>();
+    //$$     for(Slot slot:menu.slots){
+    //$$         // Keep hidden protocol slots in the menu, but never expose them to GUI focus.
+    //$$         // 隐藏协议槽位仍保留原索引，但不参与界面焦点与交互。
+    //$$         if(slot.x<0||slot.y<0)continue;
+    //$$         widgets.add(new SlotWidget(slot,minecraft,imageWidth,leftPos,topPos,SlotWidget.defaultTooltip(minecraft)));
+    //$$     }
+    //$$     setSlotWidgets(widgets);
+    //$$ }
+    //#else
     @Override protected void init(){super.init();buttons.clear();attackInterval=useInterval=null;if(isEnder()){topPos+=TOOLBAR_HEIGHT;initEnder();}else initInventory();}
+    //#endif
     private void initInventory(){attackInterval=createIntervalBox(leftPos+FIELD_X,topPos+ATTACK_Y+FIELD_EDIT_Y,tr("dds-tweak.fakeplayer.attack.interval"));useInterval=createIntervalBox(leftPos+FIELD_X,topPos+USE_Y+FIELD_EDIT_Y,tr("dds-tweak.fakeplayer.use.interval"));attackInterval.setResponder(this::onAttackIntervalChanged);
         //#if MC >= 11700
         addRenderableWidget(attackInterval);
@@ -80,11 +107,13 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //#else
         //$$ addButton(useInterval);
         //#endif
-        Component attackIntervalTip=tr("dds-tweak.fakeplayer.action.attack_interval"),attackContinuousTip=tr("dds-tweak.fakeplayer.action.attack_continuous"),useIntervalTip=tr("dds-tweak.fakeplayer.action.use_interval"),useContinuousTip=tr("dds-tweak.fakeplayer.action.use_continuous");
-        addButton(INTERVAL_BUTTON_X,ATTACK_Y,ICON_ATTACK_INTERVAL,EnumSet.of(PlayerInventoryAction.ATTACK_INTERVAL,PlayerInventoryAction.STOP_ATTACK),menu::isAttackIntervalActive,this::toggleAttackInterval,toggleTooltip(attackIntervalTip,false),toggleTooltip(attackIntervalTip,true));
-        addButton(CONTINUOUS_BUTTON_X,ATTACK_Y,ICON_ATTACK_CONTINUOUS,EnumSet.of(PlayerInventoryAction.ATTACK_CONTINUOUS,PlayerInventoryAction.STOP_ATTACK),menu::isAttackContinuousActive,this::toggleAttackContinuous,toggleTooltip(attackContinuousTip,false),toggleTooltip(attackContinuousTip,true));
-        addButton(INTERVAL_BUTTON_X,USE_Y,ICON_USE_INTERVAL,EnumSet.of(PlayerInventoryAction.USE_INTERVAL,PlayerInventoryAction.STOP_USE),menu::isUseIntervalActive,this::toggleUseInterval,toggleTooltip(useIntervalTip,false),toggleTooltip(useIntervalTip,true));
-        addButton(CONTINUOUS_BUTTON_X,USE_Y,ICON_USE_CONTINUOUS,EnumSet.of(PlayerInventoryAction.USE_CONTINUOUS,PlayerInventoryAction.STOP_USE),menu::isUseContinuousActive,this::toggleUseContinuous,toggleTooltip(useContinuousTip,false),toggleTooltip(useContinuousTip,true));
+        Component attackIntervalTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.attack_interval_hint")),attackContinuousTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.attack_continuous_hint"));
+        Component useIntervalTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.use_interval_hint")),useIntervalActiveTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.use_interval_active_hint"));
+        Component useContinuousTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.use_continuous_hint")),useContinuousActiveTip=MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.use_continuous_active_hint"));
+        addButton(INTERVAL_BUTTON_X,ATTACK_Y,ICON_ATTACK_INTERVAL,EnumSet.of(PlayerInventoryAction.ATTACK_INTERVAL,PlayerInventoryAction.STOP_ATTACK),menu::isAttackIntervalActive,this::toggleAttackInterval,attackIntervalTip,MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.attack_interval_active_hint")));
+        addButton(CONTINUOUS_BUTTON_X,ATTACK_Y,ICON_ATTACK_CONTINUOUS,EnumSet.of(PlayerInventoryAction.ATTACK_CONTINUOUS,PlayerInventoryAction.STOP_ATTACK),menu::isAttackContinuousActive,this::toggleAttackContinuous,attackContinuousTip,MouseButtonHint.LEFT.label(tr("dds-tweak.fakeplayer.action.attack_continuous_active_hint")));
+        addButton(INTERVAL_BUTTON_X,USE_Y,ICON_USE_INTERVAL,EnumSet.of(PlayerInventoryAction.USE_INTERVAL,PlayerInventoryAction.STOP_USE),menu::isUseIntervalActive,this::toggleUseInterval,useIntervalTip,useIntervalActiveTip);
+        addButton(CONTINUOUS_BUTTON_X,USE_Y,ICON_USE_CONTINUOUS,EnumSet.of(PlayerInventoryAction.USE_CONTINUOUS,PlayerInventoryAction.STOP_USE),menu::isUseContinuousActive,this::toggleUseContinuous,useContinuousTip,useContinuousActiveTip);
         addButton(STOP_X,PERSISTENT_Y,ICON_STOP,Collections.singleton(PlayerInventoryAction.STOP_ALL),()->false,this::stopAll,tr("dds-tweak.fakeplayer.action.stop_all"));
         addButton(DROP_ALL_X,PERSISTENT_Y,ICON_DROP,Collections.singleton(PlayerInventoryAction.DROP_ALL),()->false,()->send(PlayerInventoryAction.DROP_ALL,0),tr("dds-tweak.fakeplayer.action.drop_all"));
         addButton(DISCONNECT_X,PERSISTENT_Y,ICON_DISCONNECT,Collections.singleton(PlayerInventoryAction.DISCONNECT),()->false,()->send(PlayerInventoryAction.DISCONNECT,0),tr("dds-tweak.fakeplayer.action.disconnect"));initializeIntervalFields();}
@@ -131,8 +160,11 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
     //#else
     //$$ @Override public void tick(){super.tick();if(isInventory()){syncActionAvailability();syncIntervalFields();}}
     //#endif
-    //#if MC >= 260100
-    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick){super.extractRenderState(g,mouseX,mouseY,partialTick);List<Component> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)g.setTooltipForNextFrame(font,tooltip,Optional.empty(),mouseX,mouseY);}
+    //#if MC >= 260400
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g){super.extractRenderState(g);int mouseX=g.mouseX(),mouseY=g.mouseY();List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderControlTooltip(g,mouseX,mouseY,tooltip);}
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor g){super.extractBackground(g);int mouseX=g.mouseX(),mouseY=g.mouseY();if(isEnder())renderEnderBg(g,mouseX,mouseY);else renderInventoryBg(g,mouseX,mouseY);}
+    //#elseif MC >= 260100
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick){super.extractRenderState(g,mouseX,mouseY,partialTick);List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderControlTooltip(g,mouseX,mouseY,tooltip);}
     //$$ @Override public void extractBackground(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick){super.extractBackground(g,mouseX,mouseY,partialTick);if(isEnder())renderEnderBg(g,mouseX,mouseY);else renderInventoryBg(g,mouseX,mouseY);}
     //#elseif MC >= 12000
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick){
@@ -141,18 +173,18 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //#endif
         super.render(g,mouseX,mouseY,partialTick);
         renderTooltip(g,mouseX,mouseY);
-        List<Component> tooltip=controlTooltip(mouseX,mouseY);
-        if(tooltip!=null)g.setTooltipForNextFrame(font,tooltip,Optional.empty(),mouseX,mouseY);
+        List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);
+        if(tooltip!=null)renderControlTooltip(g,mouseX,mouseY,tooltip);
     }
     @Override protected void renderBg(GuiGraphics g,float partialTick,int mouseX,int mouseY){if(isEnder())renderEnderBg(g,mouseX,mouseY);else renderInventoryBg(g,mouseX,mouseY);}
     //#elseif MC >= 11700
-    //$$ @Override public void render(PoseStack g,int mouseX,int mouseY,float partialTick){renderBackground(g);super.render(g,mouseX,mouseY,partialTick);renderTooltip(g,mouseX,mouseY);List<Component> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderTooltip(g,tooltip,Optional.empty(),mouseX,mouseY);}
+    //$$ @Override public void render(PoseStack g,int mouseX,int mouseY,float partialTick){renderBackground(g);super.render(g,mouseX,mouseY,partialTick);renderTooltip(g,mouseX,mouseY);List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderControlTooltip(g,mouseX,mouseY,tooltip);}
     //$$ @Override protected void renderBg(PoseStack g,float partialTick,int mouseX,int mouseY){if(isEnder())renderEnderBg(g,mouseX,mouseY);else renderInventoryBg(g,mouseX,mouseY);}
     //#elseif MC >= 11600
-    //$$ @Override public void render(PoseStack g,int mouseX,int mouseY,float partialTick){renderBackground(g);super.render(g,mouseX,mouseY,partialTick);renderTooltip(g,mouseX,mouseY);List<Component> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderComponentTooltip(g,tooltip,mouseX,mouseY);}
+    //$$ @Override public void render(PoseStack g,int mouseX,int mouseY,float partialTick){renderBackground(g);super.render(g,mouseX,mouseY,partialTick);renderTooltip(g,mouseX,mouseY);List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderControlTooltip(g,mouseX,mouseY,tooltip);}
     //$$ @Override protected void renderBg(PoseStack g,float partialTick,int mouseX,int mouseY){if(isEnder())renderEnderBg(g,mouseX,mouseY);else renderInventoryBg(g,mouseX,mouseY);}
     //#else
-    //$$ @Override public void render(int mouseX,int mouseY,float partialTick){renderBackground();super.render(mouseX,mouseY,partialTick);renderTooltip(mouseX,mouseY);List<Component> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderTooltip(legacyTooltip(tooltip),mouseX,mouseY);}
+    //$$ @Override public void render(int mouseX,int mouseY,float partialTick){renderBackground();super.render(mouseX,mouseY,partialTick);renderTooltip(mouseX,mouseY);List<TooltipLine> tooltip=controlTooltip(mouseX,mouseY);if(tooltip!=null)renderControlTooltip(null,mouseX,mouseY,tooltip);}
     //$$ @Override protected void renderBg(float partialTick,int mouseX,int mouseY){if(isEnder())renderEnderBg(null,mouseX,mouseY);else renderInventoryBg(null,mouseX,mouseY);}
     //#endif
     private void renderInventoryBg(
@@ -210,7 +242,7 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //#else
         //$$ Object g,
         //#endif
-        int mouseX,int mouseY){if(attackInterval!=null&&attackInterval.visible){blit(g,attackInterval.isFocused()?INTERVAL_INPUT_FOCUSED:INTERVAL_INPUT,leftPos+FIELD_X,topPos+ATTACK_Y,FIELD_WIDTH,FIELD_HEIGHT);renderArrows(g,ATTACK_Y,0);}if(useInterval!=null&&useInterval.visible){blit(g,useInterval.isFocused()?INTERVAL_INPUT_FOCUSED:INTERVAL_INPUT,leftPos+FIELD_X,topPos+USE_Y,FIELD_WIDTH,FIELD_HEIGHT);renderArrows(g,USE_Y,2);}if(showHotbarControls())for(int i=0;i<9;i++){int x=leftPos+HOTBAR_NUMBER_X+i*18,y=topPos+HOTBAR_NUMBER_Y,state=menu.selectedTargetHotbarSlot()==i?2:inside(mouseX,mouseY,x,y,HOTBAR_NUMBER_WIDTH,HOTBAR_NUMBER_HEIGHT)?1:0;blitRegion(g,HOTBAR_NUMBERS,x,y,i*HOTBAR_NUMBER_WIDTH,state*HOTBAR_NUMBER_HEIGHT,HOTBAR_NUMBER_WIDTH,HOTBAR_NUMBER_HEIGHT,162,18);}}
+        int mouseX,int mouseY){if(attackInterval!=null&&MinecraftCompat.isWidgetVisible(attackInterval)){blit(g,attackInterval.isFocused()?INTERVAL_INPUT_FOCUSED:INTERVAL_INPUT,leftPos+FIELD_X,topPos+ATTACK_Y,FIELD_WIDTH,FIELD_HEIGHT);renderArrows(g,ATTACK_Y,0);}if(useInterval!=null&&MinecraftCompat.isWidgetVisible(useInterval)){blit(g,useInterval.isFocused()?INTERVAL_INPUT_FOCUSED:INTERVAL_INPUT,leftPos+FIELD_X,topPos+USE_Y,FIELD_WIDTH,FIELD_HEIGHT);renderArrows(g,USE_Y,2);}if(showHotbarControls())for(int i=0;i<9;i++){int x=leftPos+HOTBAR_NUMBER_X+i*18,y=topPos+HOTBAR_NUMBER_Y,state=menu.selectedTargetHotbarSlot()==i?2:inside(mouseX,mouseY,x,y,HOTBAR_NUMBER_WIDTH,HOTBAR_NUMBER_HEIGHT)?1:0;blitRegion(g,HOTBAR_NUMBERS,x,y,i*HOTBAR_NUMBER_WIDTH,state*HOTBAR_NUMBER_HEIGHT,HOTBAR_NUMBER_WIDTH,HOTBAR_NUMBER_HEIGHT,162,18);}}
     private boolean showHotbarControls(){
         //#if MC >= 12111
         return menu.kind()==PlayerInventoryKind.INVENTORY||menu.kind()==PlayerInventoryKind.CONTROLLER;
@@ -240,7 +272,9 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //$$ Object g,
         //#endif
         int mouseX,int mouseY){LivingEntity target=findTargetPlayer();if(target==null)return;
-        //#if MC >= 260100
+        //#if MC >= 260400
+        //$$ net.minecraft.client.gui.screens.social.EntityPortraitWidget.extractEntityInInventoryFollowsMouse(g,leftPos+26,topPos+8,leftPos+75,topPos+78,30F,0.0625F,target);
+        //#elseif MC >= 260100
         //$$ InventoryScreen.extractEntityInInventoryFollowsMouse(g,leftPos+26,topPos+8,leftPos+75,topPos+78,30,0.0625F,mouseX,mouseY,target);
         //#elseif MC >= 12002
         InventoryScreen.renderEntityInInventoryFollowsMouse(g,leftPos+26,topPos+8,leftPos+75,topPos+78,30,0.0625F,mouseX,mouseY,target);
@@ -383,7 +417,19 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         return !carried.isEmpty()&&!slot.mayPlace(carried);
     }
 
-    //#if MC >= 260102
+    //#if MC >= 260400
+    //$$ @Override public void slotClicked(SlotWidget widget,int slotId,int button,ContainerInput type){
+    //$$     Slot slot=widget==null?null:widget.slot();
+    //$$     if(TRACE&&type==ContainerInput.QUICK_MOVE)TRACE_LOG.info(
+    //$$             "quick_move_slot_click slot={} role={} layout={} menu_active={} carried_empty={}",
+    //$$             slotId,slotId>=0&&slotId<menu.slots.size()?menu.slotRole(slotId):PlayerInventorySlotRole.UNKNOWN,
+    //$$             menu.context().layoutId(),minecraft.player!=null&&minecraft.player.containerMenu==menu,
+    //$$             minecraft.player!=null&&MinecraftCompat.carried(menu,minecraft.player).isEmpty());
+    //$$     if(type==ContainerInput.QUICK_MOVE&&button==0&&MinecraftCompat.shiftDown(minecraft)&&ddsTweak$tryManualEquipmentQuickMove(slotId))return;
+    //$$     if(blocksInvalidEquipmentPlacement(slot,button,type==ContainerInput.SWAP))return;
+    //$$     super.slotClicked(widget,slotId,button,type);
+    //$$ }
+    //#elseif MC >= 260102
     //$$ @Override protected void slotClicked(Slot slot,int slotId,int button,ContainerInput type){
     //$$     if(TRACE&&type==ContainerInput.QUICK_MOVE)TRACE_LOG.info(
     //$$             "quick_move_slot_click slot={} role={} layout={} menu_active={} carried_empty={}",
@@ -411,7 +457,11 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
         if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} shift={} hovered_slot={} focused={}",
                 menu.context().source(),menu.context().targetName(),e.x(),e.y(),e.button(),
+                //#if MC >= 260400
+                //$$ e.hasShiftDown(),getHoveredSlot()==null?-1:menu.slots.indexOf(getHoveredSlot().slot()),isIntervalFieldEditing());
+                //#else
                 e.hasShiftDown(),hoveredSlot==null?-1:menu.slots.indexOf(hoveredSlot),isIntervalFieldEditing());
+                //#endif
         //#if MC >= 12108
         ItemScrollerDirectTransfer.cancelOnManualClick(menu);
         //#endif
@@ -420,7 +470,11 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         if((leftClick(button)||rightClick(button))&&pressActionButton(e.x(),e.y(),button))return true;
         return super.mouseClicked(e,doubleClick);
     }@Override public boolean mouseReleased(MouseButtonEvent e){if(leftClick(e.button()))pressedStepper=-1;return super.mouseReleased(e);}@Override public boolean keyPressed(KeyEvent e){if(isInventory()&&isIntervalFieldEditing())return super.keyPressed(e);if(isInventory()&&trySelectHotbar(e))return true;return super.keyPressed(e);}
+    //#if MC >= 260400
+    //$$ private boolean trySelectHotbar(KeyEvent e){if(getHoveredSlot()!=null||getFocusedSlotWidget()!=null||!canUse(PlayerInventoryAction.SELECT_HOTBAR))return false;for(int i=0;i<minecraft.options.keyHotbarSlots.length;i++)if(minecraft.options.keyHotbarSlots[i].matches(e)){selectHotbar(i);return true;}return false;}
+    //#else
     private boolean trySelectHotbar(KeyEvent e){if(hoveredSlot!=null||!canUse(PlayerInventoryAction.SELECT_HOTBAR))return false;for(int i=0;i<minecraft.options.keyHotbarSlots.length;i++)if(minecraft.options.keyHotbarSlots[i].matches(e)){selectHotbar(i);return true;}return false;}
+    //#endif
     //#else
     //$$ @Override public boolean mouseClicked(double x,double y,int button){
     //$$     if(TRACE)TRACE_LOG.info("ui_pointer source={} target={} x={} y={} button={} shift={} hovered_slot={} focused={}",
@@ -465,15 +519,15 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         return false;
     }private static PlayerInventoryAction onceAction(ActionButton b){if(b==null)return null;return b.icon==ICON_ATTACK_CONTINUOUS?PlayerInventoryAction.ATTACK_ONCE:b.icon==ICON_USE_CONTINUOUS?PlayerInventoryAction.USE_ONCE:null;}private void sendOnce(PlayerInventoryAction action){if(!send(action,0))return;long until=System.nanoTime()+ONCE_FEEDBACK_NANOS;if(action==PlayerInventoryAction.ATTACK_ONCE){attackOnceFeedbackUntil=until;menu.predictAttackOnce();}else if(action==PlayerInventoryAction.USE_ONCE){useOnceFeedbackUntil=until;menu.predictUseOnce();}}private boolean onceFeedback(ActionButton button){long now=System.nanoTime();return button.icon==ICON_ATTACK_CONTINUOUS?now<attackOnceFeedbackUntil:button.icon==ICON_USE_CONTINUOUS&&now<useOnceFeedbackUntil;}
     private boolean isIntervalFieldEditing(){return attackInterval!=null&&attackInterval.canConsumeInput()||useInterval!=null&&useInterval.canConsumeInput();}private void selectHotbar(int slot){if(send(PlayerInventoryAction.SELECT_HOTBAR,slot+1))menu.predictSelectedHotbar(slot);}
-    private List<Component> controlTooltip(int mx,int my){
+    private List<TooltipLine> controlTooltip(int mx,int my){
         if(isInventory()){
-            if(attackInterval!=null&&attackInterval.visible&&inside(mx,my,leftPos+FIELD_X,topPos+ATTACK_Y,FIELD_WIDTH,FIELD_HEIGHT))return Collections.singletonList(intervalFieldTooltip(true));
-            if(useInterval!=null&&useInterval.visible&&inside(mx,my,leftPos+FIELD_X,topPos+USE_Y,FIELD_WIDTH,FIELD_HEIGHT))return Collections.singletonList(intervalFieldTooltip(false));
+            if(attackInterval!=null&&MinecraftCompat.isWidgetVisible(attackInterval)&&inside(mx,my,leftPos+FIELD_X,topPos+ATTACK_Y,FIELD_WIDTH,FIELD_HEIGHT))return Collections.singletonList(TooltipLine.description(intervalFieldTooltip(true)));
+            if(useInterval!=null&&MinecraftCompat.isWidgetVisible(useInterval)&&inside(mx,my,leftPos+FIELD_X,topPos+USE_Y,FIELD_WIDTH,FIELD_HEIGHT))return Collections.singletonList(TooltipLine.description(intervalFieldTooltip(false)));
             for(int y:new int[]{ATTACK_Y,USE_Y}){
-                if(y==ATTACK_Y&&(attackInterval==null||!attackInterval.visible)||y==USE_Y&&(useInterval==null||!useInterval.visible))continue;
+                if(y==ATTACK_Y&&(attackInterval==null||!MinecraftCompat.isWidgetVisible(attackInterval))||y==USE_Y&&(useInterval==null||!MinecraftCompat.isWidgetVisible(useInterval)))continue;
                 int x=leftPos+ARROW_X,py=topPos+y;
-                if(inside(mx,my,x,py,ARROW_WIDTH,ARROW_HEIGHT))return Collections.singletonList(tr("dds-tweak.fakeplayer.interval.increase"));
-                if(inside(mx,my,x,py+ARROW_HEIGHT,ARROW_WIDTH,ARROW_HEIGHT))return Collections.singletonList(tr("dds-tweak.fakeplayer.interval.decrease"));
+                if(inside(mx,my,x,py,ARROW_WIDTH,ARROW_HEIGHT))return Collections.singletonList(TooltipLine.description(tr("dds-tweak.fakeplayer.interval.increase")));
+                if(inside(mx,my,x,py+ARROW_HEIGHT,ARROW_WIDTH,ARROW_HEIGHT))return Collections.singletonList(TooltipLine.description(tr("dds-tweak.fakeplayer.interval.decrease")));
             }
             if(canUse(PlayerInventoryAction.SELECT_HOTBAR))for(int i=0;i<9;i++)
                 if(inside(mx,my,leftPos+HOTBAR_NUMBER_X+i*18,topPos+HOTBAR_NUMBER_Y,HOTBAR_NUMBER_WIDTH,HOTBAR_NUMBER_HEIGHT))
@@ -482,14 +536,67 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         for(ActionButton b:buttons)if(visible(b)&&b.contains(mx,my)){
             //#if MC >= 12111
             return supported(b)||b.isSelected()||onceAction(b)!=null&&canUse(onceAction(b))
-                    ?actionTooltip(b):Arrays.asList(b.tooltip(),unavailableReason(buttonAction(b)));
+                    ?actionTooltip(b):Arrays.asList(TooltipLine.description(b.tooltip()),TooltipLine.description(unavailableReason(buttonAction(b))));
             //#else
-            //$$ return supported(b)?actionTooltip(b):Arrays.asList(b.tooltip(),MinecraftCompat.grayTranslatable("dds-tweak.fakeplayer.action.unavailable"));
+            //$$ return supported(b)?actionTooltip(b):Arrays.asList(TooltipLine.description(b.tooltip()),TooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.fakeplayer.action.unavailable")));
             //#endif
         }
         return null;
     }
-    private List<Component> actionTooltip(ActionButton button){
+
+    private void renderControlTooltip(
+        //#if MC >= 260100
+        //$$ GuiGraphicsExtractor graphics,
+        //#elseif MC >= 12000
+        GuiGraphics graphics,
+        //#elseif MC >= 11600
+        //$$ PoseStack graphics,
+        //#else
+        //$$ Object graphics,
+        //#endif
+        int mouseX,int mouseY,List<TooltipLine> lines){
+        if(lines==null||lines.isEmpty())return;
+        List<Component> legacy=TooltipLine.components(lines);
+        //#if MC >= 12106
+        boolean hasCommand=false;
+        for(TooltipLine line:lines)if(line.kind==TooltipLine.Kind.COMMAND){hasCommand=true;break;}
+        if(hasCommand){
+            TooltipContentComponent content=new TooltipContentComponent(lines,font);
+            if(content.getHeight(font)+8<=height){
+                graphics.nextStratum();
+                List<ClientTooltipComponent> components=Collections.singletonList(content);
+                //#if MC >= 260400
+                //$$ graphics.tooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null,0);
+                //#elseif MC >= 260300
+                //$$ graphics.tooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null,false);
+                //#elseif MC >= 260100
+                //$$ graphics.tooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
+                //#else
+                graphics.renderTooltip(font,components,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
+                //#endif
+                return;
+            }
+        }
+        //#endif
+        //#if MC >= 260100
+        //$$ graphics.setTooltipForNextFrame(font,legacy,Optional.empty(),mouseX,mouseY);
+        //#elseif MC >= 12106
+        List<ClientTooltipComponent> fallbackComponents=new ArrayList<>();
+        for(Component line:legacy)fallbackComponents.add(ClientTooltipComponent.create(line.getVisualOrderText()));
+        graphics.nextStratum();
+        graphics.renderTooltip(font,fallbackComponents,mouseX,mouseY,DefaultTooltipPositioner.INSTANCE,null);
+        //#elseif MC >= 12000
+        //$$ graphics.renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>empty(),mouseX,mouseY);
+        //#elseif MC >= 11700
+        //$$ renderTooltip(graphics,legacy,Optional.empty(),mouseX,mouseY);
+        //#elseif MC >= 11600
+        //$$ renderComponentTooltip(graphics,legacy,mouseX,mouseY);
+        //#else
+        //$$ renderTooltip(legacyTooltip(lines),mouseX,mouseY);
+        //#endif
+    }
+
+    private List<TooltipLine> actionTooltip(ActionButton button){
         PlayerInventoryAction action;
         switch(button.icon){
             case ICON_ATTACK_INTERVAL:action=buttonAction(button);break;
@@ -509,17 +616,17 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
             case ICON_SNEAK:value=menu.isSneakingActive()?0:1;break;
             default:value=0;
         }
-        List<Component> lines=new ArrayList<>();
+        List<TooltipLine> lines=new ArrayList<>();
         //#if MC >= 12111
         boolean noExactStop=button.isSelected()
                 &&(action==PlayerInventoryAction.STOP_ATTACK||action==PlayerInventoryAction.STOP_USE)
                 &&!canUse(action);
-        lines.add(noExactStop?tr(canUse(PlayerInventoryAction.STOP_ALL)
+        lines.add(TooltipLine.description(noExactStop?tr(canUse(PlayerInventoryAction.STOP_ALL)
                 ?"dds-tweak.fakeplayer.action.active_stop_all_only"
-                :"dds-tweak.fakeplayer.action.active_no_stop"):button.tooltip());
-        if(!supported(button)&&!noExactStop)lines.add(unavailableReason(action));
+                :"dds-tweak.fakeplayer.action.active_no_stop"):button.tooltip()));
+        if(!supported(button)&&!noExactStop)lines.add(TooltipLine.description(unavailableReason(action)));
         //#else
-        //$$ lines.add(button.tooltip());
+        //$$ lines.add(TooltipLine.description(button.tooltip()));
         //#endif
         PlayerInventoryAction once=onceAction(button);
         if(once!=null&&canUse(once)){
@@ -529,7 +636,11 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
             //#else
             //$$ appendCommandTooltip(lines,button.isSelected()?action:continuous,0);
             //#endif
-            lines.add(tr("dds-tweak.fakeplayer.action.once_hint",tr(button.icon==ICON_ATTACK_CONTINUOUS?"dds-tweak.fakeplayer.action.attack_once":"dds-tweak.fakeplayer.action.use_once")));
+            lines.add(TooltipLine.spacer());
+            if(button.icon==ICON_USE_CONTINUOUS)
+                lines.add(TooltipLine.description(MouseButtonHint.RIGHT.label(tr("dds-tweak.fakeplayer.action.use_once_hint"))));
+            else
+                lines.add(TooltipLine.description(MouseButtonHint.RIGHT.label(tr("dds-tweak.fakeplayer.action.attack_once_hint"))));
             appendCommandTooltip(lines,once,0);
             return lines;
         }
@@ -553,13 +664,13 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         return MinecraftCompat.grayTranslatable("dds-tweak.fakeplayer.action.unavailable");
     }
 
-    private List<Component> commandTooltip(Component base,PlayerInventoryAction action,int value){
-        List<Component> lines=new ArrayList<>();lines.add(base);appendCommandTooltip(lines,action,value);return lines;
+    private List<TooltipLine> commandTooltip(Component base,PlayerInventoryAction action,int value){
+        List<TooltipLine> lines=new ArrayList<>();lines.add(TooltipLine.description(base));appendCommandTooltip(lines,action,value);return lines;
     }
-    private void appendCommandTooltip(List<Component> lines,PlayerInventoryAction action,int value){
+    private void appendCommandTooltip(List<TooltipLine> lines,PlayerInventoryAction action,int value){
         if(action==null||!ddstweak.integration.carpet.playerinventory.CarpetPlayerCommandBridge.supports(action))return;
         String command=ddstweak.integration.carpet.playerinventory.CarpetPlayerCommandBridge.commandFor(menu.context().targetName(),action,value);
-        if(command!=null)lines.add(MinecraftCompat.grayLiteral("/"+command));
+        if(command!=null)lines.add(TooltipLine.command(MinecraftCompat.grayLiteral("/"+command)));
     }
     private Slot selectedTargetHotbarSlot(){int i=menu.selectedTargetHotbarSlot();return i>=0&&i<=8?menu.getSlot(menu.targetHotbarStart()+i):null;}private static boolean inside(double mx,double my,int x,int y,int w,int h){return mx>=x&&mx<x+w&&my>=y&&my<y+h;}
 
@@ -599,21 +710,21 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         //#endif
         if(attackInterval!=null){
             //#if MC >= 12111
-            attackInterval.visible=true;
+            MinecraftCompat.setWidgetVisible(attackInterval,true);
             attackInterval.active=editable;
             //#else
             //$$ boolean enabled=transport&&menu.supports(PlayerInventoryAction.ATTACK_INTERVAL);
-            //$$ attackInterval.visible=enabled;
+            //$$ MinecraftCompat.setWidgetVisible(attackInterval,enabled);
             //$$ attackInterval.active=enabled;
             //#endif
         }
         if(useInterval!=null){
             //#if MC >= 12111
-            useInterval.visible=true;
+            MinecraftCompat.setWidgetVisible(useInterval,true);
             useInterval.active=editable;
             //#else
             //$$ boolean enabled=transport&&menu.supports(PlayerInventoryAction.USE_INTERVAL);
-            //$$ useInterval.visible=enabled;
+            //$$ MinecraftCompat.setWidgetVisible(useInterval,enabled);
             //$$ useInterval.active=enabled;
             //#endif
         }
@@ -623,7 +734,6 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
     private void syncIntervalFields(){syncingIntervalFields=true;try{lastAttackInterval=syncIntervalField(attackInterval,true,lastAttackInterval);lastUseInterval=syncIntervalField(useInterval,false,lastUseInterval);}finally{syncingIntervalFields=false;}}
     private int syncIntervalField(EditBox box,boolean attack,int old){if(box==null||box.isFocused()||!(attack?menu.isAttackIntervalActive():menu.isUseIntervalActive()))return old;int v=PlayerInventoryBehaviorV1.clampInterval(attack?menu.attackInterval():menu.useInterval());if(v!=old)setFieldValue(box,v);return v;}
     private Component intervalFieldTooltip(boolean attack){return tr("dds-tweak.fakeplayer.interval.tooltip",PlayerInventoryBehaviorV1.MIN_INTERVAL,PlayerInventoryBehaviorV1.MAX_INTERVAL);}
-    private static Component toggleTooltip(Component base,boolean active){return tr(active?"dds-tweak.fakeplayer.action.toggle_active":"dds-tweak.fakeplayer.action.toggle",base);}
     private static void setFieldValue(EditBox box,int v){if(box!=null)box.setValue(Integer.toString(v));}private static int readInterval(EditBox box){if(box==null)return PlayerInventoryBehaviorV1.DEFAULT_INTERVAL;Integer v=parseInterval(box.getValue());return v==null?PlayerInventoryBehaviorV1.DEFAULT_INTERVAL:v;}private static Integer parseInterval(String text){if(!isValidIntervalText(text)||text.isEmpty())return null;try{return PlayerInventoryBehaviorV1.clampInterval(Integer.parseInt(text));}catch(NumberFormatException ignored){return null;}}private static boolean isValidIntervalText(String text){if(text==null||text.length()>10)return false;for(int i=0;i<text.length();i++)if(!Character.isDigit(text.charAt(i)))return false;return true;}private static String digitsOnly(String text){if(text==null||text.isEmpty())return "";StringBuilder out=new StringBuilder(Math.min(10,text.length()));for(int i=0;i<text.length()&&out.length()<10;i++){char c=text.charAt(i);if(Character.isDigit(c))out.append(c);}return out.toString();}
     private int currentInterval(boolean attack){EditBox box=attack?attackInterval:useInterval;return box==null?PlayerInventoryBehaviorV1.clampInterval(attack?menu.attackInterval():menu.useInterval()):readInterval(box);}
     private void rememberInterval(boolean attack,int value){PlayerInventoryClientActionState.State state=PlayerInventoryClientActionState.forContext(menu.context());if(attack)state.rememberAttackInterval(value);else state.rememberUseInterval(value);}
@@ -669,7 +779,7 @@ public class UnifiedPlayerInventoryScreen extends AbstractContainerScreen<Unifie
         return acceptedForSending;
     }
     private static int enderHeight(int rows){return 114+rows*18+TOOLBAR_HEIGHT;}
-    private static List<String> legacyTooltip(List<Component> tooltip){List<String> lines=new ArrayList<String>(tooltip.size());for(Component line:tooltip)lines.add(line.getString());return lines;}
+    private static List<String> legacyTooltip(List<TooltipLine> tooltip){List<String> lines=new ArrayList<String>(tooltip.size());for(TooltipLine line:tooltip)if(line.kind!=TooltipLine.Kind.SPACER&&line.kind!=TooltipLine.Kind.DIVIDER)lines.add(line.component.getString());return lines;}
     private static Component tr(String key,Object...args){return MinecraftCompat.translatable(key,args);}
 
     private static void blit(

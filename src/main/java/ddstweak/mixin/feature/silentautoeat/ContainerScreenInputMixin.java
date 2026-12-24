@@ -4,6 +4,9 @@ import ddstweak.feature.silentautoeat.SilentAutoEat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
+//#if MC >= 260400
+//$$ import ddstweak.platform.minecraft.MinecraftCompat;
+//#endif
 //#if MC >= 12109
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -63,7 +66,7 @@ public abstract class ContainerScreenInputMixin {
 
     // AbstractContainerScreen declares mouseScrolled itself only from MC 1.21.2;
     // earlier versions inherit the interface default, which Mixin cannot inject here.
-    //#if MC >= 12102
+    //#if MC >= 12102 && MC < 260400
     @Inject(method="mouseScrolled",at=@At("HEAD"))
     private void ddstweak$silentAutoEatContainerScroll(double x,double y,double horizontal,double vertical,CallbackInfoReturnable<Boolean> cir){
         ddstweak$cancelAutoEat();
@@ -78,11 +81,16 @@ public abstract class ContainerScreenInputMixin {
     private boolean ddstweak$guardSourceClick(double mouseX,double mouseY){
         Minecraft minecraft=Minecraft.getInstance();
         if(minecraft.player==null||minecraft.player.containerMenu==null)return false;
+        //#if MC >= 260400
+        //$$ Slot slot=MinecraftCompat.hoveredSlot((AbstractContainerScreen<?>)(Object)this);
+        //$$ return slot!=null&&SilentAutoEat.shouldGuardSlotClick(minecraft,slot);
+        //#else
         double x=mouseX-leftPos,y=mouseY-topPos;
         for(Slot slot:minecraft.player.containerMenu.slots)
             if(x>=slot.x&&x<slot.x+16&&y>=slot.y&&y<slot.y+16)
                 return SilentAutoEat.shouldGuardSlotClick(minecraft,slot);
         return false;
+        //#endif
     }
 
     private static void ddstweak$cancelAutoEat(){

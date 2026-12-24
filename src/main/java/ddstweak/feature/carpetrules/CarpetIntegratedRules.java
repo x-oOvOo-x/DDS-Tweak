@@ -41,11 +41,11 @@ final class CarpetIntegratedRules {
     static long defaultsRevision(){return DEFAULTS_REVISION.get();}
 
     private static CarpetRuleDefaultConfig.ReadResult readCachedDefaults(
-            MinecraftServer server,List<CarpetRuleCatalog.RemoteRule> rules,long revision){
+            MinecraftServer server,List<CarpetRuleCatalog.RemoteRule> rules,Map<CarpetRuleCatalog.RuleKey,String> owners,long revision){
         long now=System.nanoTime();
         if(cachedDefaults==null||cachedServer.get()!=server||cachedRevision!=revision
                 ||now-cachedAtNs>=DEFAULT_CONFIG_REFRESH_NS){
-            cachedDefaults=CarpetRuleDefaultConfig.readWorld(server,rules);
+            cachedDefaults=CarpetRuleDefaultConfig.readWorld(server,rules,owners);
             cachedServer=new WeakReference<>(server);
             cachedRevision=revision;
             cachedAtNs=now;
@@ -71,7 +71,7 @@ final class CarpetIntegratedRules {
         final List<CarpetRuleCatalog.RemoteRule> rules;
         final Map<CarpetRuleCatalog.RuleKey,String> owners;
         final Set<CarpetRuleCatalog.RuleKey> savedDefaults;
-        final Set<String> knownDefaultManagers;
+        final Set<CarpetRuleCatalog.RuleKey> knownDefaultRules;
         final Map<CarpetRuleCatalog.RuleKey,String> persistedValues;
         final long defaultsRevision;
         final Map<CarpetRuleCatalog.RuleKey,List<String>> suggestions;
@@ -81,14 +81,14 @@ final class CarpetIntegratedRules {
         Snapshot(List<CarpetRuleCatalog.RemoteRule> rules,
                  Map<CarpetRuleCatalog.RuleKey,String> owners,
                  Set<CarpetRuleCatalog.RuleKey> savedDefaults,boolean defaultsKnown,
-                 Set<String> knownDefaultManagers,
+                 Set<CarpetRuleCatalog.RuleKey> knownDefaultRules,
                  Map<CarpetRuleCatalog.RuleKey,String> persistedValues,long defaultsRevision,
                   Map<CarpetRuleCatalog.RuleKey,List<String>> suggestions,
                  Map<CarpetRuleCatalog.RuleKey,String> definitionDefaults,
                  Map<CarpetRuleCatalog.RuleKey,CarpetRuleMultiValue> multiValues){
             this.rules=rules;this.owners=owners;
             this.savedDefaults=savedDefaults;this.defaultsKnown=defaultsKnown;
-            this.knownDefaultManagers=knownDefaultManagers;
+            this.knownDefaultRules=knownDefaultRules;
             this.persistedValues=persistedValues;this.defaultsRevision=defaultsRevision;
             this.suggestions=suggestions;
             this.definitionDefaults=definitionDefaults;
@@ -100,7 +100,7 @@ final class CarpetIntegratedRules {
             return other!=null&&defaultsKnown==other.defaultsKnown
                     &&owners.equals(other.owners)
                     &&savedDefaults.equals(other.savedDefaults)
-                    &&knownDefaultManagers.equals(other.knownDefaultManagers)
+                    &&knownDefaultRules.equals(other.knownDefaultRules)
                     &&persistedValues.equals(other.persistedValues)
                     &&suggestions.equals(other.suggestions)
                     &&definitionDefaults.equals(other.definitionDefaults)
@@ -132,9 +132,9 @@ final class CarpetIntegratedRules {
             }
             if(rules.isEmpty())return null;
             long revision=DEFAULTS_REVISION.get();
-            CarpetRuleDefaultConfig.ReadResult defaults=readCachedDefaults(server,rules,revision);
+            CarpetRuleDefaultConfig.ReadResult defaults=readCachedDefaults(server,rules,owners,revision);
             return new Snapshot(rules,owners,defaults.rules(),
-                    defaults.known(),defaults.knownManagers(),defaults.values(),revision,
+                    defaults.known(),defaults.knownRules(),defaults.values(),revision,
                     suggestions,definitionDefaults,multiValues);
         }catch(ReflectiveOperationException|LinkageError|RuntimeException ignored){
             // The client retries a missing snapshot without discarding valid rules.

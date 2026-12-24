@@ -11,6 +11,11 @@ import ddstweak.feature.clickthrough.ClickThroughMode;
 import ddstweak.feature.silentautoeat.AutoEatOffhandPolicy;
 import ddstweak.feature.shulkerrestock.ShulkerRestockFilterMode;
 //#if MC >= 12111
+import ddstweak.feature.materialsupply.SchematicSupplyMode;
+import ddstweak.feature.materialsupply.SchematicSupplyRefillMode;
+import ddstweak.feature.materialsupply.SchematicSupplyFilterMode;
+//#endif
+//#if MC >= 12111
 import ddstweak.feature.blocksoundtracker.BlockSoundFilterMode;
 import ddstweak.feature.blocksoundtracker.BlockSoundDefaults;
 import ddstweak.feature.blocksoundtracker.BlockSoundBlockDefaults;
@@ -175,11 +180,31 @@ public final class Configs implements IConfigHandler {
         public static final ConfigBoolean AUTO_EAT=MalilibCompat.bool("autoEat",false,TWEAKS_KEY);
         public static final ConfigOptionList AUTO_EAT_OFFHAND_POLICY=MalilibCompat.optionList("autoEatOffhandPolicy",AutoEatOffhandPolicy.PROTECT_CRITICAL,TWEAKS_KEY);
         public static final ConfigBoolean AUTO_EAT_NO_SLOWDOWN=MalilibCompat.bool("autoEatNoSlowdown",false,TWEAKS_KEY);
+        //#if MC >= 12111 && MC <= 260300
+        public static final ConfigBoolean DISABLE_AUTOMATED_QCA_SOUNDS=MalilibCompat.bool("disableAutomatedQcaSounds",false,TWEAKS_KEY);
+        //#endif
         public static final ConfigBoolean SHULKER_RESTOCK_ENABLED=MalilibCompat.bool("shulkerRestockEnabled",false,TWEAKS_KEY);
         public static final ConfigOptionList SHULKER_RESTOCK_MODE=MalilibCompat.optionList("shulkerRestockMode",ShulkerRestockFilterMode.WHITELIST,TWEAKS_KEY);
         public static final ConfigStringList SHULKER_RESTOCK_WHITELIST=MalilibCompat.stringList("shulkerRestockWhitelist",ImmutableList.of(),TWEAKS_KEY);
         public static final ConfigStringList SHULKER_RESTOCK_BLACKLIST=MalilibCompat.stringList("shulkerRestockBlacklist",ImmutableList.of(),TWEAKS_KEY);
         public static final ConfigInteger SHULKER_RESTOCK_THRESHOLD=MalilibCompat.integer("shulkerRestockThreshold",0,0,63,true,TWEAKS_KEY);
+        //#if MC >= 12111
+        public static final ConfigBoolean MATERIAL_REGIONS_VISIBLE=MalilibCompat.bool("materialRegionsVisible",true,TWEAKS_KEY);
+        public static final ConfigBoolean MATERIAL_REMOTE_RESTOCK_ENABLED=MalilibCompat.bool("materialRemoteRestockEnabled",false,TWEAKS_KEY);
+        public static final ConfigBoolean SCHEMATIC_INVENTORY_ENABLED=MalilibCompat.bool("schematicInventoryEnabled",false,TWEAKS_KEY);
+        //#if MC >= 12111
+        public static final ConfigBooleanHotkeyed SCHEMATIC_INVENTORY_HIGHLIGHT=
+                MalilibCompat.boolHotkeyed("schematicInventoryHighlight",false,"",TWEAKS_KEY);
+        //#endif
+        public static final ConfigBoolean SCHEMATIC_SUPPLY_ENABLED=MalilibCompat.bool("schematicMaterialSupplyEnabled",false,TWEAKS_KEY);
+        public static final ConfigOptionList SCHEMATIC_SUPPLY_MODE=MalilibCompat.optionList("schematicMaterialSupplyMode",SchematicSupplyMode.SINGLE,TWEAKS_KEY);
+        public static final ConfigOptionList SCHEMATIC_SUPPLY_REFILL_MODE=MalilibCompat.optionList("schematicMaterialSupplyRefillMode",SchematicSupplyRefillMode.SMART,TWEAKS_KEY);
+        public static final ConfigOptionList SCHEMATIC_SUPPLY_FILTER=MalilibCompat.optionList("schematicMaterialSupplyFilterMode",SchematicSupplyFilterMode.ALL,TWEAKS_KEY);
+        public static final ConfigStringList SCHEMATIC_SUPPLY_WHITELIST=MalilibCompat.stringList("schematicMaterialSupplyWhitelist",ImmutableList.of(),TWEAKS_KEY);
+        public static final ConfigStringList SCHEMATIC_SUPPLY_BLACKLIST=MalilibCompat.stringList("schematicMaterialSupplyBlacklist",ImmutableList.of(),TWEAKS_KEY);
+        public static final ConfigBoolean SCHEMATIC_SUPPLY_ALLOW_TOOLS=MalilibCompat.bool("schematicMaterialSupplyAllowTools",false,TWEAKS_KEY);
+        public static final ConfigBoolean SCHEMATIC_SUPPLY_ALLOW_NONSTACKABLE=MalilibCompat.bool("schematicMaterialSupplyAllowNonStackable",false,TWEAKS_KEY);
+        //#endif
         public static final ConfigInteger AUTO_EAT_HUNGER_THRESHOLD=MalilibCompat.integer("autoEatHungerThreshold",19,1,19,true,TWEAKS_KEY);
         public static final ConfigStringList AUTO_EAT_FOOD_BLACKLIST=MalilibCompat.stringList("autoEatFoodBlacklist",ImmutableList.of(
                 "minecraft:pufferfish","minecraft:rotten_flesh","minecraft:spider_eye",
@@ -232,7 +257,16 @@ public final class Configs implements IConfigHandler {
                 TWEAKEROO_FLY_DECELERATION_COMPAT,
                 //#endif
                 ENHANCED_INVENTORY_GUI,CLICK_THROUGH,CLICK_THROUGH_MODE,AUTO_EAT,AUTO_EAT_OFFHAND_POLICY,AUTO_EAT_HUNGER_THRESHOLD,AUTO_EAT_NO_SLOWDOWN,AUTO_EAT_FOOD_BLACKLIST,
+        //#if MC >= 12111 && MC <= 260300
+                DISABLE_AUTOMATED_QCA_SOUNDS,
+        //#endif
                 SHULKER_RESTOCK_ENABLED,SHULKER_RESTOCK_MODE,SHULKER_RESTOCK_WHITELIST,SHULKER_RESTOCK_BLACKLIST,SHULKER_RESTOCK_THRESHOLD,
+                //#if MC >= 12111
+                MATERIAL_REGIONS_VISIBLE,MATERIAL_REMOTE_RESTOCK_ENABLED,SCHEMATIC_SUPPLY_ENABLED,SCHEMATIC_SUPPLY_MODE,SCHEMATIC_SUPPLY_REFILL_MODE,SCHEMATIC_SUPPLY_FILTER,SCHEMATIC_SUPPLY_WHITELIST,SCHEMATIC_SUPPLY_BLACKLIST,SCHEMATIC_SUPPLY_ALLOW_TOOLS,SCHEMATIC_SUPPLY_ALLOW_NONSTACKABLE,SCHEMATIC_INVENTORY_ENABLED,
+                //#if MC >= 12111
+                SCHEMATIC_INVENTORY_HIGHLIGHT,
+                //#endif
+                //#endif
                 CREATIVE_CLEAR_SLOT_PROTECTION,CONFIRM_ITEM_DROP,DROP_CONFIRM_MODE,DROP_CONFIRM_BLACKLIST,DROP_CONFIRM_WHITELIST,DISABLE_AUTO_SLEEP_CHAT,
                 //#if MC >= 11502
                 CHAT_TOOLTIP_OCCLUSION,

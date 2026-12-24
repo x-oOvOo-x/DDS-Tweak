@@ -72,7 +72,7 @@ final class CarpetRuleCacheBehaviorTest {
                 Collections.singletonList(rule("one",value)),
                 Collections.singletonMap(key,owner),
                 Collections.singleton(key),true,
-                Collections.singleton("carpet"),
+                Collections.singleton(key),
                 Collections.singletonMap(key,"false"),42,
                 Collections.singletonMap(key,Arrays.asList("none","all","creeper")),
                 Collections.singletonMap(key,"none"),

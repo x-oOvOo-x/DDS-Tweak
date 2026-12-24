@@ -69,7 +69,7 @@ final class CarpetRuleOperationTrackerTest {
         assertEquals(CarpetRuleOperationTracker.Status.WAITING_FOR_PERSISTENCE,op.status());
 
         tracker.observePersistence(Collections.singletonMap(KEY,"true"),
-                Collections.singleton("carpet"),catalog.generation());
+                Collections.singleton(KEY),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTED,op.status());
         assertEquals("true",op.persistedValue());
         assertFalse(tracker.hasPending(1300));
@@ -82,7 +82,7 @@ final class CarpetRuleOperationTrackerTest {
                 CarpetRuleCommands.Mode.SET_DEFAULT,"true",1000);
         tracker.acknowledge(op.id(),1,false,catalog.generation(),true);
         tracker.observePersistence(Collections.singletonMap(KEY,"false"),
-                Collections.singleton("carpet"),catalog.generation());
+                Collections.singleton(KEY),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTENCE_MISMATCH,op.status());
         assertEquals("false",op.persistedValue());
     }
@@ -94,7 +94,7 @@ final class CarpetRuleOperationTrackerTest {
                 CarpetRuleCommands.Mode.REMOVE_DEFAULT,null,1000);
         tracker.acknowledge(op.id(),1,false,catalog.generation(),true);
         tracker.observePersistence(Collections.emptyMap(),
-                Collections.singleton("carpet"),catalog.generation());
+                Collections.singleton(KEY),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTED,op.status());
         assertNull(op.persistedValue());
     }
@@ -137,7 +137,7 @@ final class CarpetRuleOperationTrackerTest {
         tracker.observePersistence(Collections.emptyMap(),Collections.emptySet(),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.WAITING_FOR_PERSISTENCE,op.status());
         tracker.observePersistence(Collections.singletonMap(KEY,"true"),
-                Collections.singleton("carpet"),catalog.generation());
+                Collections.singleton(KEY),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTED,op.status());
     }
 
@@ -160,7 +160,7 @@ final class CarpetRuleOperationTrackerTest {
                 CarpetRuleCommands.Mode.REMOVE_DEFAULT,null,1000);
         tracker.awaitLocalVerification(op.id(),catalog.generation());
         tracker.observePersistence(Collections.singletonMap(KEY,"ops"),
-                Collections.singleton("carpet"),catalog.generation());
+                Collections.singleton(KEY),catalog.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTENCE_MISMATCH,op.status());
     }
 
@@ -225,7 +225,7 @@ final class CarpetRuleOperationTrackerTest {
         assertEquals(CarpetRuleOperationTracker.Status.WAITING_FOR_PERSISTENCE,op.status());
         assertTrue(t.hasPending(1100));
         t.observePersistence(Collections.singletonMap(KEY,"true"),
-                Collections.singleton("carpet"),c.generation());
+                Collections.singleton(KEY),c.generation());
         assertEquals(CarpetRuleOperationTracker.Status.PERSISTED,op.status());
     }
 

@@ -22,7 +22,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 //#if MC >= 260000
+//#if MC < 260400
 //$$ import net.minecraft.commands.Commands;
+//#endif
 //$$ import net.minecraft.core.registries.BuiltInRegistries;
 //$$ import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 //$$ import net.minecraft.resources.ResourceKey;
@@ -95,12 +97,15 @@ public final class VanillaGameRules {
         //#endif
     }
     public static boolean permitted(Minecraft client){
-        //#if MC >= 260000
+        //#if MC >= 260400
+        //$$ return client!=null&&client.player!=null&&client.getConnection()!=null
+        //$$         &&MinecraftCompat.commandRoot(client.getConnection()).getChild("gamerule")!=null;
+        //#elseif MC >= 260000
         //$$ return client!=null&&client.player!=null&&client.getConnection()!=null
         //$$         &&Commands.LEVEL_GAMEMASTERS.check(client.player.permissions());
         //#else
         return client!=null&&client.getConnection()!=null
-                &&client.getConnection().getCommands().getRoot()
+                &&MinecraftCompat.commandRoot(client.getConnection())
                         .getChild("gamerule")!=null;
         //#endif
     }

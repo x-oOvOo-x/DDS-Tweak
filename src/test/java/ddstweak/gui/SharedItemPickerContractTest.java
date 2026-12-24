@@ -121,14 +121,20 @@ final class SharedItemPickerContractTest {
     @Test void extractorPickerBaseIsAfterBackgroundBeforeWidgets() throws Exception {
         String screen = read("src/main/java/ddstweak/feature/dropconfirmation/DropConfirmationItemScreen.java")
                 .replace("\r\n", "\n");
-        int begin = screen.indexOf("//#if MC >= 260100\n    //$$ @Override public void extractBackground");
-        int end = screen.indexOf("//#elseif MC >= 12002", begin);
-        assertTrue(begin >= 0 && end > begin);
-        String extractor = screen.substring(begin, end);
-        assertTrue(extractor.contains("super.extractBackground(graphics,mouseX,mouseY,partialTick);renderBase(graphics)"));
-        assertTrue(extractor.contains("super.extractRenderState(graphics,mouseX,mouseY,partialTick);renderOverlay(graphics,mouseX,mouseY)"));
-        assertFalse(extractor.contains("renderBase(graphics);super.extractRenderState"),
-                "Extractor base must not be blurred beneath the screen background");
+        int modern = screen.indexOf("//#if MC >= 260400\n    //$$ @Override public void extractBackground");
+        int previous = screen.indexOf("//#elseif MC >= 260100\n    //$$ @Override public void extractBackground", modern);
+        int end = screen.indexOf("//#elseif MC >= 12002", previous);
+        assertTrue(modern >= 0 && previous > modern && end > previous);
+        String extractor264 = screen.substring(modern, previous);
+        String extractor261 = screen.substring(previous, end);
+        assertTrue(extractor264.contains("super.extractBackground(graphics);renderBase(graphics)"));
+        assertTrue(extractor264.contains("super.extractRenderState(graphics);renderOverlay(graphics,graphics.mouseX(),graphics.mouseY())"));
+        assertTrue(extractor261.contains("super.extractBackground(graphics,mouseX,mouseY,partialTick);renderBase(graphics)"));
+        assertTrue(extractor261.contains("super.extractRenderState(graphics,mouseX,mouseY,partialTick);renderOverlay(graphics,mouseX,mouseY)"));
+        for (String extractor : new String[]{extractor264, extractor261}) {
+            assertFalse(extractor.contains("renderBase(graphics);super.extractRenderState"),
+                    "Extractor base must not be blurred beneath the screen background");
+        }
     }
 
     @Test void legacyPickerUsesVanillaGuiLightingAndRestoresState() throws Exception {

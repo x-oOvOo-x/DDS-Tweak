@@ -18,7 +18,7 @@ import net.minecraft.client.input.MouseButtonEvent;
  * Fixed 960x540 logical canvas for the three Carpet screens.
  * Only these screens opt in; the Minecraft GUI scale is never changed.
  */
-abstract class CarpetRuleScaledScreen extends Screen {
+public abstract class CarpetRuleScaledScreen extends Screen {
     private CarpetRuleCanvas canvas=CarpetRuleCanvas.fit(960,540);
     private int windowGuiWidth=CarpetRuleCanvas.WIDTH;
     private int windowGuiHeight=CarpetRuleCanvas.HEIGHT;

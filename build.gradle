@@ -1,10 +1,11 @@
 import groovy.json.JsonSlurper
 import java.util.Properties
 
+// Loom 1.19.7 supports the 26.4 target and the existing version graph.
 plugins {
     id 'maven-publish'
-    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' apply false
-    id 'net.fabricmc.fabric-loom-remap' version '1.17-SNAPSHOT' apply false
+    id 'net.fabricmc.fabric-loom' version '1.19.7' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.19.7' apply false
     id 'com.replaymod.preprocess' version 'dds-dev-0.3.3'
 }
 
@@ -41,6 +42,8 @@ preprocess {
     def mc1218 = createNode('1.21.8', 1_21_08, '')
     def mc1219 = createNode('1.21.9', 1_21_09, '')
     def mc12110 = createNode('1.21.10', 1_21_10, '')
+    def mc2641 = createNode('26.4.1', 26_04_01, null)
+    def mc264 = createNode('26.4', 26_04_00, null)
     def mc263 = createNode('26.3', 26_03_00, null)
     def mc262 = createNode('26.2', 26_02_00, null)
     def mc2612 = createNode('26.1.2', 26_01_02, null)
@@ -71,6 +74,8 @@ preprocess {
     mc12111.link(mc2612, file('versions/mapping-1.21.11-26.1.2.txt'))
     mc2612.link(mc262, file('versions/mapping-26.1.2-26.2.txt'))
     mc262.link(mc263, file('versions/mapping-26.2-26.3.txt'))
+    mc263.link(mc264, file('versions/mapping-26.3-26.4.txt'))
+    mc264.link(mc2641, file('versions/mapping-26.4-26.4.1.txt'))
 
     mc12110.link(mc12111, file('versions/mapping-1.21.10-1.21.11.txt'))
     for (final def node in getNodes()) findProject(node.project).ext.mcVersion = node.mcVersion
@@ -111,8 +116,8 @@ tasks.register('verifyDDSTweak') {
         ]
         required.each { p -> if (!file(p).isFile()) throw new GradleException("Missing required file: ${p}") }
         def wrapperProps = file('gradle/wrapper/gradle-wrapper.properties').getText('UTF-8')
-        if (!wrapperProps.contains('gradle-9.6.0-bin.zip'))
-            throw new GradleException('Gradle Wrapper must remain pinned to 9.6.0')
+        if (!wrapperProps.contains('gradle-9.8.0-bin.zip'))
+            throw new GradleException('Gradle Wrapper must remain pinned to 9.8.0')
 
         if (file('versions/mainProject').getText('UTF-8').trim() != cfg.preprocessMainProject.toString())
             throw new GradleException('versions/mainProject must match settings.json preprocessMainProject')
@@ -156,6 +161,10 @@ tasks.register('verifyDDSTweak') {
                 if (!file(sourcePath).isFile())
                     throw new GradleException("Missing artifact string check source for version capability ${id}: ${sourcePath}")
             }
+            (feature.mixinMinMcVersionCodes ?: [:]).each { mixin, min ->
+                if (!mixins.contains(mixin) || !(min instanceof Number) || (min as int) < minCode)
+                    throw new GradleException("Invalid adapter Mixin boundary for ${id}: ${mixin}=${min}")
+            }
             mixins.each { mixin ->
                 if (!mixinsSource.contains("\"${mixin}\""))
                     throw new GradleException("Mixin for version capability ${id} is missing from dds-tweak.mixins.json: ${mixin}")
@@ -179,6 +188,10 @@ tasks.register('verifyDDSTweak') {
         } as Set
         if ((supportedVersions as Set) != contractTweakActive)
             throw new GradleException('Tweak activeVersions drifted from DDS client ownership contract snapshot')
+
+        if (ownershipTargets.any { it.ddsStatus != 'active' || it.tweakNodeStatus != 'active'
+                || it.ddsPublishesTweakOwnership != true })
+            throw new GradleException('DDS ownership contract must contain only active published handoff targets')
 
         def publishedOwnership = ownershipTargets.findAll {
             it.ddsPublishesTweakOwnership == true
@@ -206,7 +219,7 @@ tasks.register('verifyDDSTweak') {
             file("versions/${version}/gradle.properties").withInputStream { props.load(it) }
             props
         }
-        supportedVersions.each { version ->
+        cfg.versions.each { version ->
             def props = loadProps(version)
             ['minecraft_version','minecraft_dependency','fabric_api_version','fabric_api_dependency','malilib_version','malilib_coordinate','malilib_dependency','loader_dependency','java_dependency'].each { key ->
                 if (!props.getProperty(key)) throw new GradleException("Missing ${key} for Minecraft ${version}")
@@ -287,11 +300,233 @@ tasks.register('buildAll') {
     dependsOn 'verifyDDSTweak'
     dependsOn supportedVersions.collect { ":${it}:build" }
     dependsOn supportedVersions.collect { ":${it}:verifySilentAutoEatVanillaTargets" }
+    dependsOn ':26.4:audit264ResolvedApi', ':26.4:verify264IntegrationTargets',
+            ':26.4.1:audit264ResolvedApi', ':26.4.1:verify264IntegrationTargets'
 }
 tasks.register('build') {
     group = 'build'
     dependsOn 'buildAll'
 }
+// Validate each active runtime archive before gathering.
+
+// Compare the shipped selector with the actual invocation in the mapped compile dependency.
+// 同时检查发布包注入点与编译依赖中的实际调用，避免只验证预处理前源码。
+def verifyLegacyHand = { targetProject, node ->
+    String owner = 'fi/dy/masa/litematica/util/EntityUtils'
+    String method = 'getUsedHandForItem'
+    String hand = 'L' + owner + ';' + method + '(Lnet/minecraft/class_1657;Lnet/minecraft/class_1799;)Lnet/minecraft/class_1268;'
+    String pick = 'Lfi/dy/masa/litematica/util/PickBlockUtils;doPickBlockForStack(Lnet/minecraft/class_1799;)Lnet/minecraft/class_1268;'
+    def values = { annotation -> (annotation?.values ?: []).collate(2).collectEntries { pair -> [(pair[0]): pair[1]] } }
+    def check = { String name, String action, String selector ->
+        def handler = node.methods.find { it.name == name }
+        def wrap = handler?.visibleAnnotations?.find { it.desc == 'Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;' }
+        def spec = values(wrap)
+        def point = values(spec.at?.getAt(0))
+        if (spec.method != [action] || point.value != 'INVOKE' || point.target != selector)
+            throw new GradleException("Unexpected 1.21.11 SMS selector for " + name + ": " + point + ", expected " + selector)
+        logger.lifecycle("1.21.11 SMS verified release selector " + point.target)
+    }
+    if (node.name.endsWith('/EasyPlaceMaterialSupplyMixin')) {
+        check('ddstweak$legacyPickBlock', 'handleEasyPlace', pick)
+        check('ddstweak$modernHand', 'handleEasyPlace', hand)
+        return
+    }
+    check('ddstweak$legacyHand', 'doEasyPlaceAction', hand)
+
+    String entry = 'fi/dy/masa/litematica/util/WorldUtils.class'
+    def world = new org.objectweb.asm.tree.ClassNode()
+    def found = targetProject.tasks.named('compileJava').get().classpath.files.any { file ->
+        file.isFile() && file.name.endsWith('.jar') && new java.util.zip.ZipFile(file).withCloseable { zip ->
+            def item = zip.getEntry(entry)
+            if (item == null) return false
+            zip.getInputStream(item).withCloseable { input -> new org.objectweb.asm.ClassReader(input).accept(world, 0) }
+            true
+        }
+    }
+    if (!found) throw new GradleException("Missing Litematica " + entry)
+    def calls = world.methods.findAll { it.name == 'doEasyPlaceAction' }.collectMany { action ->
+        action.instructions.toArray().findAll {
+            it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == owner && it.name == method
+        }
+    }
+    if (calls.size() != 1 || calls.first().desc != '(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/InteractionHand;')
+        throw new GradleException("Unexpected 1.21.11 SMS hand calls: " + calls*.desc)
+    logger.lifecycle("1.21.11 SMS verified mapped call " + calls.first().desc)
+}
+
+def verifyRuntimeJar = { String version ->
+    def target = project(":${version}")
+    def jar = target.tasks.named(target.ext.releaseJarTaskName).get().archiveFile.get().asFile
+    def processedModFile = target.layout.buildDirectory.file('resources/main/fabric.mod.json').get().asFile
+    if (!processedModFile.isFile()) throw new GradleException("Missing processed fabric.mod.json for ${version}")
+    def processedMod = new JsonSlurper().parse(processedModFile)
+    if (processedMod.depends?.minecraft?.toString() != target.minecraft_dependency.toString())
+        throw new GradleException("Processed Minecraft dependency mismatch for ${version}: expected ${target.minecraft_dependency}, found ${processedMod.depends?.minecraft}")
+    if (processedMod.depends?.fabricloader?.toString() != target.loader_dependency.toString())
+        throw new GradleException("Processed Fabric Loader dependency mismatch for ${version}: expected ${target.loader_dependency}, found ${processedMod.depends?.fabricloader}")
+    def fabricApiId = target.mcVersion < 1_19_02 ? 'fabric' : 'fabric-api'
+    def alternateFabricApiId = fabricApiId == 'fabric' ? 'fabric-api' : 'fabric'
+    def processedFabricApiDependency = processedMod.depends?.get(fabricApiId)?.toString()
+    if (processedFabricApiDependency != target.fabric_api_dependency.toString()
+            || processedMod.depends?.containsKey(alternateFabricApiId))
+        throw new GradleException("Processed Fabric API dependency mismatch for ${version}: expected ${fabricApiId}=${target.fabric_api_dependency}, got ${processedMod.depends}")
+
+    def mixinFile = target.layout.buildDirectory.file('resources/main/dds-tweak.mixins.json').get().asFile
+    if (!mixinFile.isFile()) throw new GradleException("Missing processed mixin config for ${version}")
+    def processedMixins = new JsonSlurper().parse(mixinFile)
+    if (processedMixins.mixinextras?.minVersion?.toString() != '0.5.0')
+        throw new GradleException("MixinExtras >=0.5.0 must be declared for @Expression on ${version}")
+    def clientMixins = (processedMixins.client ?: []) as Set
+    def modernHelpfulHitboxes = 'feature.helpfulhitboxes.BlockStateBaseMixin'
+    def legacyHelpfulHitboxes = 'feature.helpfulhitboxes.LegacyBlockShapeMixin'
+    if (target.mcVersion < 1_16_00) {
+        if (clientMixins.contains(modernHelpfulHitboxes) || !clientMixins.contains(legacyHelpfulHitboxes))
+            throw new GradleException("Helpful Hitboxes must use only the legacy outline hook before 1.16: ${version}")
+    } else if (!clientMixins.contains(modernHelpfulHitboxes) || clientMixins.contains(legacyHelpfulHitboxes)) {
+        throw new GradleException("Helpful Hitboxes must use only the BlockStateBase outline hook from 1.16 onward: ${version}")
+    }
+    def releaseJar = new java.util.jar.JarFile(jar)
+    try {
+        if (target.mcVersion >= 26_04_00) {
+            def metadata = new JsonSlurper().parse(releaseJar.getInputStream(releaseJar.getJarEntry('fabric.mod.json')))
+            def pack = new JsonSlurper().parse(releaseJar.getInputStream(releaseJar.getJarEntry('resourcepacks/dds_fake_player_ui/pack.mcmeta'))).pack
+            if (metadata.depends.minecraft != target.minecraft_dependency || metadata.depends.malilib != target.malilib_dependency)
+                throw new GradleException('26.4 dependency metadata mismatch')
+            if (pack.min_format != [104, 0] || pack.max_format != [104, 0])
+                throw new GradleException('26.4 resource pack format mismatch')
+        }
+        def entryNames = [] as Set
+        def entries = releaseJar.entries()
+        while (entries.hasMoreElements()) entryNames.add(entries.nextElement().name)
+        // Every version must ship replacement-friendly icon resources. Renderers
+        // on pre-GUI-atlas targets retain their explicit pixel fallbacks.
+        for (String name : ['rule_favorite_off', 'rule_favorite_on',
+                'rule_default_off', 'rule_default_on', 'rule_reset',
+                'rule_plan_edit', 'rule_plan_delete']) {
+            String icon = "assets/dds-tweak/textures/gui/sprites/carpet/${name}.png"
+            if (!entryNames.contains(icon))
+                throw new GradleException("Missing resource-pack GUI icon on ${version}: ${icon}")
+        }
+
+        // Check the actual distribution archive, not merely source/JSON.
+        clientMixins.each { shortName ->
+            String classFile = 'ddstweak/mixin/' + shortName.replace('.', '/') + '.class'
+            if (!entryNames.contains(classFile))
+                throw new GradleException("Registered Mixin missing from release JAR for ${version}: ${classFile}")
+        }
+        if (target.mcVersion < 26_01_02) {
+            def unexpected = entryNames.findAll { entry ->
+                entry.startsWith('ddstweak/gui/LegacyGpuSdf') ||
+                entry.startsWith('ddstweak/gui/SdfGpu1218') ||
+                entry.startsWith('ddstweak/gui/SdfTexture12111') ||
+                entry.startsWith('ddstweak/gui/SdfCornerCoverage') ||
+                entry.startsWith('ddstweak/mixin/gui/') ||
+                entry.startsWith('assets/dds-tweak/textures/gui/sprites/sdf/') ||
+                entry.startsWith('assets/dds-tweak/shaders/core/rounded_rect')
+            }
+            if (!unexpected.isEmpty())
+                throw new GradleException("Pre-26.x build ${version} includes forbidden GPU SDF assets: ${unexpected.take(10)}")
+        }
+        boolean legacySdf = target.mcVersion >= 26_01_02 && target.mcVersion < 26_03_00
+        boolean pearlSdf = target.mcVersion >= 26_03_00
+        for (String mixin : ['gui.SdfGuiRenderStateMixin', 'gui.RenderPipelinesAccess']) {
+            if (clientMixins.contains(mixin) != legacySdf)
+                throw new GradleException("GPU SDF Mixin version mismatch on ${version}: ${mixin}")
+        }
+        if (legacySdf) {
+            for (String path : ['ddstweak/gui/LegacyGpuSdfRenderer.class',
+                    'ddstweak/gui/LegacyGpuSdfAccess.class',
+                    'assets/dds-tweak/shaders/core/rounded_rect_legacy.vsh',
+                    'assets/dds-tweak/shaders/core/rounded_rect_legacy.fsh']) {
+                if (!entryNames.contains(path))
+                    throw new GradleException("Missing Blaze3D GPU SDF artifact for ${version}: ${path}")
+            }
+        }
+        if (pearlSdf) {
+            for (String path : ['assets/dds-tweak/shaders/core/rounded_rect.vsh',
+                    'assets/dds-tweak/shaders/core/rounded_rect.fsh']) {
+                if (!entryNames.contains(path))
+                    throw new GradleException("Missing RenderPearl GPU SDF shader for ${version}: ${path}")
+            }
+            if (entryNames.contains('ddstweak/gui/LegacyGpuSdfRenderer.class'))
+                throw new GradleException("26.3 JAR must not contain legacy GPU SDF renderer")
+        }
+
+
+        def embeddedFabricApi = entryNames.findAll { name ->
+            name.toLowerCase().startsWith('meta-inf/jars/fabric-')
+        }
+        if (!embeddedFabricApi.isEmpty())
+            throw new GradleException("Release JAR must not embed Fabric API modules for ${version}: ${embeddedFabricApi.sort().join(', ')}")
+        def embeddedMixinExtras = entryNames.findAll { name ->
+            name.toLowerCase().startsWith('meta-inf/jars/mixinextras-')
+        }
+        if (!embeddedMixinExtras.isEmpty())
+            throw new GradleException("Release JAR must not embed MixinExtras for ${version}: ${embeddedMixinExtras.sort().join(', ')}")
+
+        versionCapabilityFeatures.each { feature ->
+            def id = feature.id.toString()
+            def available = target.mcVersion >= (feature.minMcVersionCode as int)
+            (feature.javaPrefixes ?: []).each { rawPrefix ->
+                def prefix = rawPrefix.toString()
+                def present = entryNames.any { it.startsWith(prefix) }
+                if (present != available)
+                    throw new GradleException("Version capability Java boundary mismatch for ${id} on ${version}: prefix ${prefix}, expected present=${available}")
+            }
+
+            def configClass = 'ddstweak/config/Configs$' + feature.configOwner.toString() + '.class'
+            def configEntry = releaseJar.getJarEntry(configClass)
+            if (configEntry == null)
+                throw new GradleException("Missing config class while checking version capability ${id} on ${version}: ${configClass}")
+            def configClassText = new String(releaseJar.getInputStream(configEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+            def configKeys = ([feature.configKey.toString()] + (feature.configKeys ?: []).collect { it.toString() }).unique()
+            def mismatchedConfigKeys = configKeys.findAll { configClassText.contains(it) != available }
+            if (!mismatchedConfigKeys.isEmpty())
+                throw new GradleException("Version capability config boundary mismatch for ${id} on ${version}: keys ${mismatchedConfigKeys}, expected present=${available}")
+
+            (feature.artifactStringChecks ?: []).each { check ->
+                def classPath = check['class'].toString()
+                def strings = (check.strings ?: []).collect { it.toString() }
+                def checkedEntry = releaseJar.getJarEntry(classPath)
+                if (checkedEntry == null)
+                    throw new GradleException("Missing artifact class while checking version capability ${id} on ${version}: ${classPath}")
+                def checkedClassText = new String(releaseJar.getInputStream(checkedEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                def mismatchedStrings = strings.findAll { checkedClassText.contains(it) != available }
+                if (!mismatchedStrings.isEmpty())
+                    throw new GradleException("Version capability artifact boundary mismatch for ${id} on ${version}: class ${classPath}, mismatched strings ${mismatchedStrings}, expected present=${available}")
+            }
+
+            (feature.mixins ?: []).each { rawMixin ->
+                def mixin = rawMixin.toString()
+                def adapterMin = (feature.mixinMinMcVersionCodes ?: [:]).get(mixin)
+                boolean expected = available && (adapterMin == null || target.mcVersion >= (adapterMin as int))
+                if (clientMixins.contains(mixin) != expected)
+                    throw new GradleException("Version capability Mixin boundary mismatch for ${id} on ${version}: ${mixin}, expected present=${expected}")
+                if (id == 'materialSupply') {
+                    def jarConfig = new JsonSlurper().parse(releaseJar.getInputStream(releaseJar.getJarEntry('dds-tweak.mixins.json')))
+                    if (jarConfig.client.contains(mixin) != expected)
+                        throw new GradleException("SMS release Mixin registration mismatch on ${version}: ${mixin}")
+                    String classFile = 'ddstweak/mixin/' + mixin.replace('.', '/') + '.class'
+                    if (entryNames.contains(classFile) != expected)
+                        throw new GradleException("SMS release Mixin class boundary mismatch on ${version}: ${mixin}")
+                    if (expected) {
+                        def node = new org.objectweb.asm.tree.ClassNode()
+                        new org.objectweb.asm.ClassReader(releaseJar.getInputStream(releaseJar.getJarEntry(classFile)).bytes).accept(node, 0)
+                        def annotations = (node.visibleAnnotations ?: []) + (node.invisibleAnnotations ?: [])
+                        if (!annotations.any { it.desc == 'Lorg/spongepowered/asm/mixin/Mixin;' })
+                            throw new GradleException("Registered SMS class lacks @Mixin on ${version}: ${mixin}")
+                        if (version == '1.21.11' && (mixin in ['integration.litematicasms.WorldUtilsMaterialSupplyMixin', 'integration.litematicasms.EasyPlaceMaterialSupplyMixin']))
+                            verifyLegacyHand(target, node)
+                    }
+                }
+            }
+        }
+    } finally {
+        releaseJar.close()
+    }
+    return jar
+}
+
 tasks.register('buildAndGather') {
     group = 'build'
     dependsOn 'buildAll'
@@ -300,151 +535,8 @@ tasks.register('buildAndGather') {
         delete out
         out.mkdirs()
         supportedVersions.each { version ->
-            def target = project(":${version}")
-            def jar = target.tasks.named(target.ext.releaseJarTaskName).get().archiveFile.get().asFile
+            def jar = verifyRuntimeJar(version)
             copy { from jar; into out }
-
-            def processedModFile = target.layout.buildDirectory.file('resources/main/fabric.mod.json').get().asFile
-            if (!processedModFile.isFile()) throw new GradleException("Missing processed fabric.mod.json for ${version}")
-            def processedMod = new JsonSlurper().parse(processedModFile)
-            if (processedMod.depends?.minecraft?.toString() != target.minecraft_dependency.toString())
-                throw new GradleException("Processed Minecraft dependency mismatch for ${version}: expected ${target.minecraft_dependency}, found ${processedMod.depends?.minecraft}")
-            if (processedMod.depends?.fabricloader?.toString() != target.loader_dependency.toString())
-                throw new GradleException("Processed Fabric Loader dependency mismatch for ${version}: expected ${target.loader_dependency}, found ${processedMod.depends?.fabricloader}")
-            def fabricApiId = target.mcVersion < 1_19_02 ? 'fabric' : 'fabric-api'
-            def alternateFabricApiId = fabricApiId == 'fabric' ? 'fabric-api' : 'fabric'
-            def processedFabricApiDependency = processedMod.depends?.get(fabricApiId)?.toString()
-            if (processedFabricApiDependency != target.fabric_api_dependency.toString()
-                    || processedMod.depends?.containsKey(alternateFabricApiId))
-                throw new GradleException("Processed Fabric API dependency mismatch for ${version}: expected ${fabricApiId}=${target.fabric_api_dependency}, got ${processedMod.depends}")
-
-            def mixinFile = target.layout.buildDirectory.file('resources/main/dds-tweak.mixins.json').get().asFile
-            if (!mixinFile.isFile()) throw new GradleException("Missing processed mixin config for ${version}")
-            def processedMixins = new JsonSlurper().parse(mixinFile)
-            if (processedMixins.mixinextras?.minVersion?.toString() != '0.5.0')
-                throw new GradleException("MixinExtras >=0.5.0 must be declared for @Expression on ${version}")
-            def clientMixins = (processedMixins.client ?: []) as Set
-            def modernHelpfulHitboxes = 'feature.helpfulhitboxes.BlockStateBaseMixin'
-            def legacyHelpfulHitboxes = 'feature.helpfulhitboxes.LegacyBlockShapeMixin'
-            if (target.mcVersion < 1_16_00) {
-                if (clientMixins.contains(modernHelpfulHitboxes) || !clientMixins.contains(legacyHelpfulHitboxes))
-                    throw new GradleException("Helpful Hitboxes must use only the legacy outline hook before 1.16: ${version}")
-            } else if (!clientMixins.contains(modernHelpfulHitboxes) || clientMixins.contains(legacyHelpfulHitboxes)) {
-                throw new GradleException("Helpful Hitboxes must use only the BlockStateBase outline hook from 1.16 onward: ${version}")
-            }
-            def releaseJar = new java.util.jar.JarFile(jar)
-            try {
-                def entryNames = [] as Set
-                def entries = releaseJar.entries()
-                while (entries.hasMoreElements()) entryNames.add(entries.nextElement().name)
-                // Every version must ship replacement-friendly icon resources. Renderers
-                // on pre-GUI-atlas targets retain their explicit pixel fallbacks.
-                for (String name : ['rule_favorite_off', 'rule_favorite_on',
-                        'rule_default_off', 'rule_default_on', 'rule_reset',
-                        'rule_plan_edit', 'rule_plan_delete']) {
-                    String icon = "assets/dds-tweak/textures/gui/sprites/carpet/${name}.png"
-                    if (!entryNames.contains(icon))
-                        throw new GradleException("Missing resource-pack GUI icon on ${version}: ${icon}")
-                }
-
-                // Check the actual distribution archive, not merely source/JSON.
-                clientMixins.each { shortName ->
-                    String classFile = 'ddstweak/mixin/' + shortName.replace('.', '/') + '.class'
-                    if (!entryNames.contains(classFile))
-                        throw new GradleException("Registered Mixin missing from release JAR for ${version}: ${classFile}")
-                }
-                if (target.mcVersion < 26_01_02) {
-                    def unexpected = entryNames.findAll { entry ->
-                        entry.startsWith('ddstweak/gui/LegacyGpuSdf') ||
-                        entry.startsWith('ddstweak/gui/SdfGpu1218') ||
-                        entry.startsWith('ddstweak/gui/SdfTexture12111') ||
-                        entry.startsWith('ddstweak/gui/SdfCornerCoverage') ||
-                        entry.startsWith('ddstweak/mixin/gui/') ||
-                        entry.startsWith('assets/dds-tweak/textures/gui/sprites/sdf/') ||
-                        entry.startsWith('assets/dds-tweak/shaders/core/rounded_rect')
-                    }
-                    if (!unexpected.isEmpty())
-                        throw new GradleException("Pre-26.x build ${version} includes forbidden GPU SDF assets: ${unexpected.take(10)}")
-                }
-                boolean legacySdf = target.mcVersion >= 26_01_02 && target.mcVersion < 26_03_00
-                boolean pearlSdf = target.mcVersion >= 26_03_00
-                for (String mixin : ['gui.SdfGuiRenderStateMixin', 'gui.RenderPipelinesAccess']) {
-                    if (clientMixins.contains(mixin) != legacySdf)
-                        throw new GradleException("GPU SDF Mixin version mismatch on ${version}: ${mixin}")
-                }
-                if (legacySdf) {
-                    for (String path : ['ddstweak/gui/LegacyGpuSdfRenderer.class',
-                            'ddstweak/gui/LegacyGpuSdfAccess.class',
-                            'assets/dds-tweak/shaders/core/rounded_rect_legacy.vsh',
-                            'assets/dds-tweak/shaders/core/rounded_rect_legacy.fsh']) {
-                        if (!entryNames.contains(path))
-                            throw new GradleException("Missing Blaze3D GPU SDF artifact for ${version}: ${path}")
-                    }
-                }
-                if (pearlSdf) {
-                    for (String path : ['assets/dds-tweak/shaders/core/rounded_rect.vsh',
-                            'assets/dds-tweak/shaders/core/rounded_rect.fsh']) {
-                        if (!entryNames.contains(path))
-                            throw new GradleException("Missing RenderPearl GPU SDF shader for ${version}: ${path}")
-                    }
-                    if (entryNames.contains('ddstweak/gui/LegacyGpuSdfRenderer.class'))
-                        throw new GradleException("26.3 JAR must not contain legacy GPU SDF renderer")
-                }
-
-
-                def embeddedFabricApi = entryNames.findAll { name ->
-                    name.toLowerCase().startsWith('meta-inf/jars/fabric-')
-                }
-                if (!embeddedFabricApi.isEmpty())
-                    throw new GradleException("Release JAR must not embed Fabric API modules for ${version}: ${embeddedFabricApi.sort().join(', ')}")
-                def embeddedMixinExtras = entryNames.findAll { name ->
-                    name.toLowerCase().startsWith('meta-inf/jars/mixinextras-')
-                }
-                if (!embeddedMixinExtras.isEmpty())
-                    throw new GradleException("Release JAR must not embed MixinExtras for ${version}: ${embeddedMixinExtras.sort().join(', ')}")
-
-                versionCapabilityFeatures.each { feature ->
-                    def id = feature.id.toString()
-                    def available = target.mcVersion >= (feature.minMcVersionCode as int)
-                    (feature.javaPrefixes ?: []).each { rawPrefix ->
-                        def prefix = rawPrefix.toString()
-                        def present = entryNames.any { it.startsWith(prefix) }
-                        if (present != available)
-                            throw new GradleException("Version capability Java boundary mismatch for ${id} on ${version}: prefix ${prefix}, expected present=${available}")
-                    }
-
-                    def configClass = 'ddstweak/config/Configs$' + feature.configOwner.toString() + '.class'
-                    def configEntry = releaseJar.getJarEntry(configClass)
-                    if (configEntry == null)
-                        throw new GradleException("Missing config class while checking version capability ${id} on ${version}: ${configClass}")
-                    def configClassText = new String(releaseJar.getInputStream(configEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
-                    def configKeys = ([feature.configKey.toString()] + (feature.configKeys ?: []).collect { it.toString() }).unique()
-                    def mismatchedConfigKeys = configKeys.findAll { configClassText.contains(it) != available }
-                    if (!mismatchedConfigKeys.isEmpty())
-                        throw new GradleException("Version capability config boundary mismatch for ${id} on ${version}: keys ${mismatchedConfigKeys}, expected present=${available}")
-
-                    (feature.artifactStringChecks ?: []).each { check ->
-                        def classPath = check['class'].toString()
-                        def strings = (check.strings ?: []).collect { it.toString() }
-                        def checkedEntry = releaseJar.getJarEntry(classPath)
-                        if (checkedEntry == null)
-                            throw new GradleException("Missing artifact class while checking version capability ${id} on ${version}: ${classPath}")
-                        def checkedClassText = new String(releaseJar.getInputStream(checkedEntry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
-                        def mismatchedStrings = strings.findAll { checkedClassText.contains(it) != available }
-                        if (!mismatchedStrings.isEmpty())
-                            throw new GradleException("Version capability artifact boundary mismatch for ${id} on ${version}: class ${classPath}, mismatched strings ${mismatchedStrings}, expected present=${available}")
-                    }
-
-                    (feature.mixins ?: []).each { rawMixin ->
-                        def mixin = rawMixin.toString()
-                        def present = clientMixins.contains(mixin)
-                        if (present != available)
-                            throw new GradleException("Version capability Mixin boundary mismatch for ${id} on ${version}: ${mixin}, expected present=${available}")
-                    }
-                }
-            } finally {
-                releaseJar.close()
-            }
         }
     }
 }

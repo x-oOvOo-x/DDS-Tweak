@@ -1,5 +1,8 @@
 package ddstweak.feature.cameraplayerselector;
 
+import ddstweak.gui.MouseButtonHint;
+import ddstweak.gui.tooltip.TooltipLine;
+
 import ddstweak.platform.minecraft.MinecraftCompat;
 import ddstweak.platform.minecraft.ScreenRenderCompat;
 import ddstweak.gui.DdsUiPalette;
@@ -133,27 +136,28 @@ final class CameraQuickCommandOverlay {
         return true;
     }
 
-    List<CameraTooltipLine> tooltip(int width,int actionY,double mx,double my){
+    List<TooltipLine> tooltip(int width,int actionY,double mx,double my){
         int bx=buttonX(width),by=buttonY(actionY);
         if(inside(mx,my,bx,by,BUTTON,BUTTON))
-            return Collections.singletonList(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.title")));
+            return Collections.singletonList(TooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.title")));
         if(!open)return null;
         int x=popupX(width),y=popupY(actionY);
         if(!inside(mx,my,x,y,WIDTH,popupHeight()))return null;
-        if(loadFailed)return Collections.singletonList(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.loadFailed")));
+        if(loadFailed)return Collections.singletonList(TooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.loadFailed")));
         int index=rowIndex(my,y);
         if(index>=0&&index<visibleRows()){
             CameraQuickCommandStore.Entry entry=entries.get(offset+index);
-            List<CameraTooltipLine> lines=new ArrayList<>();
-            lines.add(CameraTooltipLine.title(MinecraftCompat.literal(entry.name)));
-            lines.add(CameraTooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(entry.command))));
-            lines.add(CameraTooltipLine.description(MinecraftCompat.grayTranslatable(entry.scope==CameraQuickCommandStore.Scope.GLOBAL
+            List<TooltipLine> lines=new ArrayList<>();
+            lines.add(TooltipLine.title(MinecraftCompat.literal(entry.name)));
+            lines.add(TooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(entry.command))));
+            lines.add(TooltipLine.description(MinecraftCompat.grayTranslatable(entry.scope==CameraQuickCommandStore.Scope.GLOBAL
                     ?"dds-tweak.camera.quick.scope.global":"dds-tweak.camera.quick.scope.local")));
-            lines.add(CameraTooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.camera.quick.editHint")));
+            lines.add(TooltipLine.description(MinecraftCompat.grayTranslatable("dds-tweak.camera.quick.editHint",
+                    MouseButtonHint.LEFT.icon(),MouseButtonHint.RIGHT.icon())));
             return lines;
         }
         if(index==visibleRows())
-            return Collections.singletonList(CameraTooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.add")));
+            return Collections.singletonList(TooltipLine.title(MinecraftCompat.translatable("dds-tweak.camera.quick.add")));
         return Collections.emptyList(); // Keep tooltips behind the popup from showing through.
     }
 }

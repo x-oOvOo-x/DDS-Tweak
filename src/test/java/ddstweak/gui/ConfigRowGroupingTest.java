@@ -52,6 +52,19 @@ final class ConfigRowGroupingTest {
         assertTrue(keys.contains("for(IConfigBase config:Configs.ALL)if(config instanceof IHotkey)"));
     }
 
+    @Test void navigationWrapsAllButtonsIncludingManagementEntrances(){
+        List<Integer> widths=List.of(54,45,42,80,44,48,92);
+        List<int[]> wide=ConfigRowGrouping.navigationPositions(417,widths);
+        assertEquals(7,wide.size());
+        assertArrayEquals(new int[]{325,0},wide.get(6));
+        List<int[]> narrow=ConfigRowGrouping.navigationPositions(180,widths);
+        assertEquals(7,narrow.size());
+        assertArrayEquals(new int[]{0,22},narrow.get(3));
+        assertArrayEquals(new int[]{128,22},narrow.get(5));
+        assertArrayEquals(new int[]{0,44},narrow.get(6));
+        for(int i=0;i<narrow.size();i++)assertTrue(narrow.get(i)[0]+widths.get(i)<=180);
+    }
+
     @Test void originalNameIsLocalizedScopedAndClippedWithoutSplittingUnicode(){
         assertTrue(ConfigRowGrouping.showOriginalName("自动进食","autoEat"));
         assertFalse(ConfigRowGrouping.showOriginalName("autoEat","autoEat"));
@@ -125,6 +138,29 @@ final class ConfigRowGroupingTest {
         assertEquals(5,all.size(),"Disclosure must not mutate the registered config list");
     }
 
+    @Test void nestedGroupsRequireAllAncestorsExpandedAndPreserveInnerDisclosure(){
+        String manager="manager",preview="preview",color="color",undo="undo",redo="redo";
+        List<String> all=List.of(manager,preview,color,undo,redo);
+        Map<String,String> parents=Map.of(preview,manager,color,preview,redo,undo);
+        Set<String> expanded=new LinkedHashSet<>();
+        assertEquals(List.of(manager,undo),ConfigRowGrouping.visible(all,parents,expanded,false));
+        expanded.add(manager);
+        assertEquals(List.of(manager,preview,undo),ConfigRowGrouping.visible(all,parents,expanded,false));
+        expanded.add(preview);
+        assertEquals(List.of(manager,preview,color,undo),ConfigRowGrouping.visible(all,parents,expanded,false));
+        expanded.remove(manager);
+        assertEquals(List.of(manager,undo),ConfigRowGrouping.visible(all,parents,expanded,false));
+        assertEquals(all,ConfigRowGrouping.visible(all,parents,expanded,true));
+        assertEquals(Set.of(preview),expanded,"Search must not mutate disclosure state");
+        expanded.add(manager);
+        expanded.add(undo);
+        assertEquals(all,ConfigRowGrouping.visible(all,parents,expanded,false));
+        assertEquals(0,ConfigRowGrouping.depth(manager,parents));
+        assertEquals(1,ConfigRowGrouping.depth(preview,parents));
+        assertEquals(2,ConfigRowGrouping.depth(color,parents));
+        assertEquals(128,ConfigRowGrouping.maxLabelWidth(all,parents,name->100,14));
+    }
+
     @Test void labelWidthTracksVisibleIndentedNamesWithoutUsingConfigValues(){
         String parent=new String("compact"),child=new String("holdTab"),other=new String("snow");
         Map<String,String> parents=new IdentityHashMap<>();
@@ -139,6 +175,26 @@ final class ConfigRowGroupingTest {
         assertEquals(158,ConfigRowGrouping.maxLabelWidth(List.of(other,child),parents,nameWidth,14),
                 "Search results must also account for a visible child row");
         assertEquals(0,ConfigRowGrouping.maxLabelWidth(List.of(),parents,nameWidth,14));
+
+    }
+
+    @Test void integrationHeaderUsesCompactNativeListHeightInBothApiGenerations() throws IOException {
+        String gui=Files.readString(Path.of("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java"));
+        assertEquals(14,ConfigRowGrouping.sectionHeaderHeight(true));
+        assertEquals(22,ConfigRowGrouping.sectionHeaderHeight(false));
+        assertEquals(102,ConfigRowGrouping.sectionHeaderHeight(true)+4*ConfigRowGrouping.sectionHeaderHeight(false));
+        assertEquals(510,ConfigRowGrouping.sectionDividerWidth(610,210,260,10,2,28));
+        assertEquals(512,ConfigRowGrouping.sectionDividerWidth(610,210,260,10,4,28));
+        assertEquals(396,ConfigRowGrouping.sectionDividerWidth(400,210,260,10,2,28));
+        assertEquals(0,ConfigRowGrouping.sectionDividerWidth(0,210,260,10,2,28));
+        assertTrue(gui.contains("new ConfigOptionWrapper(\"§7\"+StringUtils.translate(section.getKey()))"));
+        assertEquals(2,gui.split(java.util.regex.Pattern.quote("protected int getBrowserEntryHeightFor(ConfigOptionWrapper entry)"),-1).length-1,
+                "Both modern and legacy native lists must account for the shorter header");
+        assertEquals(2,gui.split(java.util.regex.Pattern.quote("new SectionHeaderOption(x,y,browserEntryWidth,getBrowserEntryHeightFor(entry)"),-1).length-1,
+                "Created widget height must agree with native list measurement");
+        assertEquals(2,gui.split(java.util.regex.Pattern.quote("ConfigRowGrouping.sectionHeaderHeight(listContents.isEmpty()||entry==listContents.get(0))"),-1).length-1,
+                "Normal config row height must remain owned by MaLiLib");
+        assertFalse(gui.contains("§6§l"),"Section titles must not use the previous bright bold style");
     }
 
     @Test void rightSideControlsMoveTogetherAndUseOneAvailableWidth(){
@@ -195,7 +251,12 @@ final class ConfigRowGroupingTest {
                 "sharedLabelWidth=Math.max(sharedLabelWidth,visibleLabelWidth(tabOptions))",
                 "ConfigRowGrouping.maxLabelWidth(options,PARENTS,",
                 "this::labelWidth,CHILD_LABEL_INDENT)",
-                "return PARENTS.containsKey(config)?CHILD_LABEL_INDENT:0;",
+                "return ConfigRowGrouping.depth(config,PARENTS)*CHILD_LABEL_INDENT;",
+                "group(parents,Hotkeys.DDS_UNDO,Hotkeys.DDS_REDO);",
+                "group(parents,Hotkeys.OPEN_MATERIAL_MANAGER,Hotkeys.MATERIAL_SELECTION_MODE,Hotkeys.MATERIAL_ADD_CONTAINER);",
+                "group(parents,Hotkeys.FAKE_PLAYER_DISTANCE,Hotkeys.FAKE_PLAYER_RANGE_PREVIEW);",
+                "group(parents,Hotkeys.FAKE_PLAYER_RANGE_PREVIEW,Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT,",
+                "class SectionHeaderOption extends WidgetConfigOption",
                 "new ButtonGeneric(x+labelWidth+10+LABEL_TO_CONTROL_GAP,y+1,20,20",
                 "disclosure=isGroupParent(config)?22:0",
                 "width-disclosure-LABEL_TO_CONTROL_GAP,config",
@@ -229,4 +290,26 @@ final class ConfigRowGroupingTest {
         assertFalse(gui.contains("/"+"//$".substring(1)+" "), 
                 "Preprocessed legacy branches must use exactly two dollar signs");
     }
+    @Test void materialManagementHotkeysBelongToLitematicaIntegrationSection() throws IOException {
+        String gui=Files.readString(Path.of("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java"));
+        int integrations=gui.indexOf("private static Map<String,List<IConfigBase>> integrationSections()");
+        int serverStart=gui.indexOf("List<IConfigBase> c=new ArrayList<>();",integrations);
+        int serverEnd=gui.indexOf("sections.put(prefix+\"server\",c);",serverStart);
+        int litematicaStart=gui.indexOf("c=new ArrayList<>();",serverEnd);
+        int litematicaEnd=gui.indexOf("sections.put(prefix+\"litematica\",c);",litematicaStart);
+        assertTrue(integrations>=0&&serverStart>integrations&&serverEnd>serverStart
+                &&litematicaStart>serverEnd&&litematicaEnd>litematicaStart);
+        String server=gui.substring(serverStart,serverEnd);
+        String litematica=gui.substring(litematicaStart,litematicaEnd);
+        for(String hotkey:new String[]{
+                "c.add(Hotkeys.OPEN_MATERIAL_MANAGER);",
+                "c.add(Hotkeys.MATERIAL_SELECTION_MODE);",
+                "c.add(Hotkeys.MATERIAL_ADD_CONTAINER);"}) {
+            assertFalse(server.contains(hotkey),hotkey+" must not remain in the server integration group");
+            assertTrue(litematica.contains(hotkey),hotkey+" must belong to the Litematica integration group");
+        }
+        assertTrue(gui.contains("group(parents,Hotkeys.OPEN_MATERIAL_MANAGER,Hotkeys.MATERIAL_SELECTION_MODE,Hotkeys.MATERIAL_ADD_CONTAINER);"),
+                "Keep the material manager shortcut as the parent of its two related actions");
+    }
+
 }

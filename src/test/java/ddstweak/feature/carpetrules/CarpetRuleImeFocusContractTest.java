@@ -26,10 +26,10 @@ final class CarpetRuleImeFocusContractTest {
         String rules=source("CarpetRuleManagerScreen");
         String toggle=rules.substring(rules.indexOf("    void toggleSearch(){"),
                 rules.indexOf("    private void nextManager()"));
-        assertVisibleBeforeFocus(toggle,"searchBox.visible=true;","setFocused(searchBox);");
+        assertVisibleBeforeFocus(toggle,"MinecraftCompat.setWidgetVisible(searchBox,true);","setFocused(searchBox);");
         String history=source("CarpetRuleHistoryScreen");
         String click=history.substring(history.indexOf("    private boolean select("));
-        assertVisibleBeforeFocus(click,"searchBox.visible=true;","setFocused(searchBox);");
+        assertVisibleBeforeFocus(click,"MinecraftCompat.setWidgetVisible(searchBox,true);","setFocused(searchBox);");
     }
 
     @Test void editorsReleaseFocusWhenHiddenByAnotherPanel() throws Exception {
@@ -47,7 +47,7 @@ final class CarpetRuleImeFocusContractTest {
                 code.indexOf("    /** Enter sends one temporary command"));
         assertTrue(begin.indexOf("positionInlineNumber(visible());")
                 < begin.indexOf("setFocused(inlineNumberBox);"));
-        assertTrue(begin.contains("if(inlineNumberBox.visible)setFocused(inlineNumberBox);"));
+        assertTrue(begin.contains("if(MinecraftCompat.isWidgetVisible(inlineNumberBox))setFocused(inlineNumberBox);"));
         String positioning=code.substring(code.indexOf("    void positionInlineNumber("),
                 code.indexOf("    boolean isChoiceRule("));
         assertTrue(positioning.contains("setInlineNumberVisible(true);"));
@@ -57,7 +57,7 @@ final class CarpetRuleImeFocusContractTest {
     @Test void presetNameAndImportEditorsBecomeVisibleBeforeFocus() throws Exception {
         String code=source("CarpetRulePresetScreen");
         assertVisibleBeforeFocus(code.substring(code.indexOf("    private void createOrSave()")),
-                "nameBox.visible=true;","setFocused(nameBox);");
+                "MinecraftCompat.setWidgetVisible(nameBox,true);","setFocused(nameBox);");
         String init=code.substring(code.indexOf("    @Override protected void init()"),
                 code.indexOf("    private Button button("));
         assertVisibleBeforeFocus(init,"setInputVisible(importPathBox,focusImport);",

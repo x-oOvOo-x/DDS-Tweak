@@ -35,7 +35,7 @@ public final class CarpetRuleClientNetwork {
     private static Map<CarpetRuleCatalog.RuleKey,CarpetRuleMultiValue> integratedMultiValues=Collections.emptyMap();
     private static Set<CarpetRuleCatalog.RuleKey> integratedDefaults=Collections.emptySet();
     private static Map<CarpetRuleCatalog.RuleKey,String> integratedPersistedValues=Collections.emptyMap();
-    private static Set<String> integratedKnownManagers=Collections.emptySet();
+    private static Set<CarpetRuleCatalog.RuleKey> integratedKnownRules=Collections.emptySet();
     private static boolean integratedDefaultsKnown;
     private static int integratedTicks;
     private static boolean integratedRequestPending;
@@ -153,12 +153,12 @@ public final class CarpetRuleClientNetwork {
             integratedMultiValues=Collections.unmodifiableMap(new HashMap<>(snapshot.multiValues));
             integratedDefaults=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.savedDefaults));
             integratedPersistedValues=Collections.unmodifiableMap(new HashMap<>(snapshot.persistedValues));
-            integratedKnownManagers=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.knownDefaultManagers));
+            integratedKnownRules=Collections.unmodifiableSet(new java.util.HashSet<>(snapshot.knownDefaultRules));
             integratedDefaultsKnown=snapshot.defaultsKnown;
         }
         if(!CATALOG.isReady()) {
             CATALOG.replace(source,incoming);
-            OPERATIONS.observePersistence(integratedPersistedValues,integratedKnownManagers,CATALOG.generation());
+            OPERATIONS.observePersistence(integratedPersistedValues,integratedKnownRules,CATALOG.generation());
             return;
         }
         for(CarpetRuleCatalog.RemoteRule rule:incoming) {
@@ -169,7 +169,7 @@ public final class CarpetRuleClientNetwork {
                     OPERATIONS.observe(rule.key(),rule.value(),CATALOG.generation());
             }
         }
-        OPERATIONS.observePersistence(integratedPersistedValues,integratedKnownManagers,CATALOG.generation());
+        OPERATIONS.observePersistence(integratedPersistedValues,integratedKnownRules,CATALOG.generation());
     }
 
     public static synchronized boolean integratedSyncUnavailable(){
@@ -228,7 +228,7 @@ public final class CarpetRuleClientNetwork {
 
     /** True when a server can assert at least part of persistent configuration. */
     public static synchronized boolean defaultsAvailable(){
-        return CarpetRuleAuthority.anyPersistedKnown()||!integratedKnownManagers.isEmpty();
+        return CarpetRuleAuthority.anyPersistedKnown()||!integratedKnownRules.isEmpty();
     }
 
     public static synchronized boolean defaultsComplete(){
@@ -237,9 +237,9 @@ public final class CarpetRuleClientNetwork {
 
     public static synchronized Set<CarpetRuleCatalog.RuleKey> savedDefaults(){
         Set<CarpetRuleCatalog.RuleKey> merged=new java.util.HashSet<>(CarpetRuleAuthority.saved());
-        // A known local manager overrides stale remote metadata in both directions:
+        // A known local rule overrides stale remote metadata in both directions:
         // save and remove must update the icon and "Saved defaults" filter together.
-        merged.removeIf(key->integratedKnownManagers.contains(key.manager()));
+        merged.removeIf(key->integratedKnownRules.contains(key));
         merged.addAll(integratedDefaults);
         return Collections.unmodifiableSet(merged);
     }
@@ -252,9 +252,9 @@ public final class CarpetRuleClientNetwork {
         return integratedDefaultsKnown;
     }
 
-    /** Local fallback confidence is per registered Carpet manager, not global. */
+    /** Local fallback confidence is per registered rule, not global. */
     public static synchronized boolean integratedDefaultKnown(CarpetRuleCatalog.RuleKey key){
-        return key!=null&&integratedKnownManagers.contains(key.manager());
+        return key!=null&&integratedKnownRules.contains(key);
     }
 
     public static CarpetRuleCatalog catalog() { return CATALOG; }
@@ -284,7 +284,7 @@ public final class CarpetRuleClientNetwork {
         //$$ if(mode!=CarpetRuleCommands.Mode.TEMPORARY)return true;
         //#endif
         com.mojang.brigadier.tree.CommandNode<?> root=
-                mc.getConnection().getCommands().getRoot().getChild(key.manager());
+                MinecraftCompat.commandRoot(mc.getConnection()).getChild(key.manager());
         if (root==null) return false;
         if (mode==CarpetRuleCommands.Mode.SET_DEFAULT)
             return root.getChild("setDefault")!=null;
@@ -362,7 +362,7 @@ public final class CarpetRuleClientNetwork {
         integratedMultiValues=Collections.emptyMap();
         integratedDefaults=Collections.emptySet();
         integratedPersistedValues=Collections.emptyMap();
-        integratedKnownManagers=Collections.emptySet();
+        integratedKnownRules=Collections.emptySet();
         integratedDefaultsKnown=false;
         helloSent = false;
         carpetHelloObserved=false;
@@ -390,7 +390,7 @@ public final class CarpetRuleClientNetwork {
         integratedMultiValues=Collections.emptyMap();
         integratedDefaults=Collections.emptySet();
         integratedPersistedValues=Collections.emptyMap();
-        integratedKnownManagers=Collections.emptySet();
+        integratedKnownRules=Collections.emptySet();
         integratedDefaultsKnown=false;
         helloSent = false;
         carpetHelloObserved=false;

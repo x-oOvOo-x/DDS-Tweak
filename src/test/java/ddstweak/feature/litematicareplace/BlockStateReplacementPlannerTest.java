@@ -170,6 +170,22 @@ final class BlockStateReplacementPlannerTest {
     }
 
     @Test
+    void airPairsUseNativeReplacementBeforeStateMapping() {
+        for (var air : java.util.List.of(Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR)) {
+            for (var other : java.util.List.of(Blocks.GRASS_BLOCK, Blocks.OAK_STAIRS, Blocks.CHEST, Blocks.AIR)) {
+                assertTrue(BlockStateReplacementPlanner.usesNativeAirReplacement(
+                        air.defaultBlockState(), other.defaultBlockState()));
+                assertTrue(BlockStateReplacementPlanner.usesNativeAirReplacement(
+                        other.defaultBlockState(), air.defaultBlockState()));
+            }
+        }
+        assertFalse(BlockStateReplacementPlanner.usesNativeAirReplacement(
+                Blocks.OAK_STAIRS.defaultBlockState(), Blocks.BIRCH_STAIRS.defaultBlockState()));
+        assertFalse(BlockStateReplacementPlanner.usesNativeAirReplacement(
+                Blocks.CHEST.defaultBlockState(), Blocks.STONE.defaultBlockState()));
+    }
+
+    @Test
     void rejectsBlockEntitiesAndSkipsSameBlock() {
         assertThrows(IllegalArgumentException.class,
                 () -> BlockStateReplacementPlanner.plan(Blocks.CHEST, Blocks.STONE));

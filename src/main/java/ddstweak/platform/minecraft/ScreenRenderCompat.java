@@ -1,5 +1,9 @@
 package ddstweak.platform.minecraft;
 
+//#if MC >= 260400
+//$$ import ddstweak.mixin.gui.GuiGraphicsExtractorMouseAccessor;
+//#endif
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -24,7 +28,9 @@ import net.minecraft.client.gui.GuiGraphics;
 //#if MC >= 12000
 //$$ import com.mojang.blaze3d.systems.RenderSystem;
 //#endif
-//#if MC >= 12106
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 12106
 import net.minecraft.client.renderer.RenderPipelines;
 //#elseif MC >= 12102
 //$$ import net.minecraft.client.renderer.RenderType;
@@ -45,6 +51,25 @@ public final class ScreenRenderCompat {
 
     //#if MC < 12106
     //$$ private static final ThreadLocal<float[]> VIRTUAL_CLIP=new ThreadLocal<>();
+    //#endif
+
+    //#if MC >= 260400
+    //$$ /**
+    //$$  * Expose local mouse coordinates only while extracting native widgets.
+    //$$  * 仅在提取原版控件时使用局部鼠标坐标，并在退出后恢复。
+    //$$  */
+    //$$ public static void withExtractorMouse(GuiGraphicsExtractor graphics,int x,int y,Runnable body){
+    //$$     GuiGraphicsExtractorMouseAccessor access=(GuiGraphicsExtractorMouseAccessor)graphics;
+    //$$     int previousX=graphics.mouseX(),previousY=graphics.mouseY();
+    //$$     try{
+    //$$         access.ddsTweak$setMouseX(x);
+    //$$         access.ddsTweak$setMouseY(y);
+    //$$         body.run();
+    //$$     }finally{
+    //$$         access.ddsTweak$setMouseX(previousX);
+    //$$         access.ddsTweak$setMouseY(previousY);
+    //$$     }
+    //$$ }
     //#endif
 
     /** One screen-local transform shared by all rule-screen drawing and native widgets. */
@@ -460,7 +485,9 @@ public final class ScreenRenderCompat {
             //$$ ResourceLocation texture,
             //#endif
             int x,int y,int u,int v,int width,int height,int textureWidth,int textureHeight){
-        //#if MC >= 12106
+        //#if MC >= 260400
+        //$$ graphics.blit(GuiPipeline.TEXTURED,texture,x,y,(float)u,(float)v,width,height,textureWidth,textureHeight);
+        //#elseif MC >= 12106
         graphics.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,(float)u,(float)v,width,height,textureWidth,textureHeight);
         //#elseif MC >= 12102
         //$$ graphics.blit(RenderType::guiTextured,texture,x,y,(float)u,(float)v,width,height,textureWidth,textureHeight);

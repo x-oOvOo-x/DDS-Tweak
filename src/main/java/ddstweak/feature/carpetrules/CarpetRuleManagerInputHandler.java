@@ -16,7 +16,7 @@ final class CarpetRuleManagerInputHandler {
     CarpetRuleManagerInputHandler(CarpetRuleManagerScreen owner){this.owner=owner;}
 
     boolean insideInlineNumber(double x,double y){
-        if(owner.inlineNumberKey==null||owner.inlineNumberBox==null||!owner.inlineNumberBox.visible)return false;
+        if(owner.inlineNumberKey==null||owner.inlineNumberBox==null||!MinecraftCompat.isWidgetVisible(owner.inlineNumberBox))return false;
         List<CarpetRuleCatalog.RemoteRule> rules=owner.visible();
         for(int i=0;i<rules.size();i++)
             if(owner.inlineNumberKey.equals(rules.get(i).key()))

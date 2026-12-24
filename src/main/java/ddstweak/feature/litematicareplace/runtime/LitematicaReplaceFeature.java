@@ -40,6 +40,7 @@ public final class LitematicaReplaceFeature {
         List<Box> boxes = selected != null ? ImmutableList.of(selected) : ImmutableList.copyOf(area.getAllSubRegionBoxes());
 
         if (source == null || target == null) return reject("invalid");
+        if (BlockStateReplacementPlanner.usesNativeAirReplacement(source, target)) return false;
         if (source.getBlock() == target.getBlock()) return reject("same");
 
         List<BlockStateReplacementPlanner.Replacement> plan;

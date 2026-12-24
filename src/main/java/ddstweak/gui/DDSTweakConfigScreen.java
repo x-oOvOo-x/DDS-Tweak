@@ -4,6 +4,7 @@ import ddstweak.DDSTweakReference;
 import ddstweak.feature.carpetrules.CarpetRuleManagerScreen;
 import ddstweak.platform.minecraft.MinecraftCompat;
 import net.minecraft.client.Minecraft;
+import net.fabricmc.loader.api.FabricLoader;
 import ddstweak.config.Configs;
 import ddstweak.config.OriginalConfigNameScale;
 import fi.dy.masa.malilib.config.IConfigSlider;
@@ -33,6 +34,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import fi.dy.masa.malilib.util.StringUtils;
@@ -53,17 +55,39 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     private static final Set<IConfigBase> EXPANDED=Collections.newSetFromMap(new IdentityHashMap<>());
     public DDSTweakConfigScreen(){super(10,50,DDSTweakReference.MOD_ID,null,"dds-tweak.gui.title.configs",DDSTweakReference.MOD_VERSION);}
     @Override public void initGui(){
+        Map<ButtonGeneric,IButtonActionListener> navigation=new LinkedHashMap<>();
+        for(ConfigGuiTab t:ConfigGuiTab.values()){
+            ButtonGeneric button=new ButtonGeneric(0,0,-1,20,t.display());
+            button.setEnabled(tab!=t);
+            navigation.put(button,new ButtonListener(t,this));
+        }
+        ButtonGeneric carpet=new ButtonGeneric(0,0,-1,20,StringUtils.translate("dds-tweak.gui.button.config_gui.carpet"));
+        navigation.put(carpet,(button,mouse)->MinecraftCompat.setScreen(Minecraft.getInstance(),new CarpetRuleManagerScreen(this)));
+        //#if MC >= 12111
+        ButtonGeneric material=new ButtonGeneric(0,0,-1,20,StringUtils.translate("dds-tweak.material_supply.manager.short"));
+        navigation.put(material,(button,mouse)->MinecraftCompat.setScreen(Minecraft.getInstance(),
+                new ddstweak.feature.materialsupply.MaterialSupplyManagerScreen(this)));
+        //#endif
+        List<Integer> widths=new ArrayList<>();
+        for(ButtonGeneric button:navigation.keySet())widths.add(button.getWidth());
+        List<int[]> positions=ConfigRowGrouping.navigationPositions(width-20,widths);
+        int listY=50+positions.get(positions.size()-1)[1];
+        if(getListY()!=listY){
+            setListPosition(10,listY);
+            reCreateListWidget();
+        }
         super.initGui();
         clearOptions();
-        int x=10;
-        for(ConfigGuiTab t:ConfigGuiTab.values())x+=createButton(x,26,t);
-        createCarpetButton(x,26);
+        int i=0;
+        for(Map.Entry<ButtonGeneric,IButtonActionListener> entry:navigation.entrySet()){
+            int[] position=positions.get(i++);
+            entry.getKey().setPosition(10+position[0],26+position[1]);
+            addButton(entry.getKey(),entry.getValue());
+        }
     }
-    private void createCarpetButton(int x,int y){
-        ButtonGeneric b=new ButtonGeneric(x,y,-1,20,StringUtils.translate("dds-tweak.gui.button.config_gui.carpet"));
-        addButton(b,(button,mouse)->MinecraftCompat.setScreen(Minecraft.getInstance(),new CarpetRuleManagerScreen(this)));
+    @Override protected int getBrowserHeight(){
+        return Math.max(0,super.getBrowserHeight()-(getListY()-50));
     }
-    private int createButton(int x,int y,ConfigGuiTab t){ButtonGeneric b=new ButtonGeneric(x,y,-1,20,t.display());b.setEnabled(tab!=t);addButton(b,new ButtonListener(t,this));return b.getWidth()+2;}
     @Override protected int getConfigWidth(){return 260;}
     @Override public List<ConfigOptionWrapper> getConfigs(){return rows(false);}
     /**
@@ -71,7 +95,16 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
      * 搜索时展开子项显示，不修改日常折叠状态。
      */
     private List<ConfigOptionWrapper> rows(boolean searching){
-        return ConfigOptionWrapper.createFor(ConfigRowGrouping.visible(configsFor(tab),PARENTS,EXPANDED,searching));
+        if(tab!=ConfigGuiTab.INTEGRATIONS||searching)
+            return ConfigOptionWrapper.createFor(ConfigRowGrouping.visible(configsFor(tab),PARENTS,EXPANDED,searching));
+        List<ConfigOptionWrapper> rows=new ArrayList<>();
+        for(Map.Entry<String,List<IConfigBase>> section:integrationSections().entrySet()){
+            List<IConfigBase> visible=ConfigRowGrouping.visible(section.getValue(),PARENTS,EXPANDED,false);
+            if(visible.isEmpty())continue;
+            rows.add(new ConfigOptionWrapper("§7"+StringUtils.translate(section.getKey())));
+            rows.addAll(ConfigOptionWrapper.createFor(visible));
+        }
+        return rows;
     }
     @Override protected WidgetListConfigOptions createListWidget(int x,int y){
         //#if MC >= 12108
@@ -94,13 +127,13 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
             case FEATURES:return featureConfigs();
             case TWEAKS:return tweakConfigs();
             case VISUAL:return visualConfigs();
+            case INTEGRATIONS:return integrationConfigs();
             case CLIENT:return clientConfigs();
             default:throw new IllegalStateException("Unknown config tab: "+tab);
         }
     }
     private static List<IConfigBase> featureConfigs(){
         List<IConfigBase> c=new ArrayList<>();
-        c.add(Configs.Tweaks.ENHANCED_INVENTORY_GUI);
         c.add(Configs.Tweaks.CLICK_THROUGH);
         c.add(Configs.Tweaks.CLICK_THROUGH_MODE);
         c.add(Hotkeys.CLICK_THROUGH_FOREGROUND);
@@ -109,28 +142,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Tweaks.AUTO_EAT_HUNGER_THRESHOLD);
         c.add(Configs.Tweaks.AUTO_EAT_NO_SLOWDOWN);
         c.add(Configs.Tweaks.AUTO_EAT_FOOD_BLACKLIST);
-        c.add(Configs.Tweaks.SHULKER_RESTOCK_ENABLED);
-        c.add(Configs.Tweaks.SHULKER_RESTOCK_MODE);
-        c.add(Configs.Tweaks.SHULKER_RESTOCK_WHITELIST);
-        c.add(Configs.Tweaks.SHULKER_RESTOCK_BLACKLIST);
-        c.add(Configs.Tweaks.SHULKER_RESTOCK_THRESHOLD);
-        c.add(Configs.Tweaks.CONFIRM_ITEM_DROP);
-        c.add(Configs.Tweaks.DROP_CONFIRM_MODE);
-        c.add(Configs.Tweaks.DROP_CONFIRM_BLACKLIST);
-        c.add(Configs.Tweaks.DROP_CONFIRM_WHITELIST);
         c.add(Configs.Tweaks.HELPFUL_HITBOXES);
-        //#if MC >= 11601
-        c.add(Configs.Tweaks.CAMERA_PLAYER_SELECTOR);
-        c.add(Hotkeys.CAMERA_PLAYER_SELECTOR);
-        c.add(Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES);
-        //#endif
-        //#if MC >= 12101
-        c.add(Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT);
-        //#endif
-        c.add(Configs.Tweaks.QUICK_MUTE);
-        //#if MC >= 12106
-        c.add(Configs.Tweaks.HAPPY_GHAST_RIDING_SPEED_MULTIPLIER);
-        //#endif
         c.add(Configs.Visual.RAIL_POWER_PLACEMENT_GUIDE);
         //#if MC >= 12111
         c.add(Configs.Visual.BLOCK_SOUND_TRACKER);
@@ -154,12 +166,16 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     }
     private static List<IConfigBase> tweakConfigs(){
         List<IConfigBase> c=new ArrayList<>();
+        c.add(Configs.Tweaks.CONFIRM_ITEM_DROP);
+        c.add(Configs.Tweaks.DROP_CONFIRM_MODE);
+        c.add(Configs.Tweaks.DROP_CONFIRM_BLACKLIST);
+        c.add(Configs.Tweaks.DROP_CONFIRM_WHITELIST);
         c.add(Configs.Tweaks.CREATIVE_CLEAR_SLOT_PROTECTION);
         c.add(Hotkeys.EDIT_CREATIVE_CLEAR_SLOTS);
         //#if MC >= 12106
+        c.add(Configs.Tweaks.HAPPY_GHAST_RIDING_SPEED_MULTIPLIER);
         c.add(Configs.Tweaks.NO_COMMAND_CONFIRM);
         //#endif
-        c.add(Configs.Visual.HIDE_BLOCK_OUTLINE);
         c.add(Configs.Tweaks.DISABLE_AUTO_SLEEP_CHAT);
         //#if MC >= 11502
         c.add(Configs.Tweaks.CHAT_TOOLTIP_OCCLUSION);
@@ -167,17 +183,13 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         //#if MC >= 11605
         c.add(Configs.Tweaks.COMMAND_SUGGESTION_PLAYER_PRIORITY);
         //#endif
-        //#if MC >= 12111
-        if (ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported()) {
-            c.add(Configs.Tweaks.LITEMATICA_REPLACE_PRESERVE_STATE);
-        }
-        //#endif
         c.add(Configs.Tweaks.SCROLL_BOOK_PAGES);
         c.add(Configs.Tweaks.SCROLL_BOOK_CTRL_MULTIPLIER);
         return c;
     }
     private static List<IConfigBase> visualConfigs(){
         List<IConfigBase> c=new ArrayList<>();
+        c.add(Configs.Visual.HIDE_BLOCK_OUTLINE);
         //#if MC >= 12109
         c.add(Configs.Visual.DISABLE_END_FLASH);
         //#endif
@@ -185,15 +197,6 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Visual.GAMMA_OVERRIDE_VALUE);
         c.add(Configs.Visual.STACK_COUNT_SCALE_ENABLED);
         c.add(Configs.Visual.STACK_COUNT_SCALE);
-        //#if MC >= 12101
-        c.add(Configs.Visual.MINIHUD_INDEPENDENT_INVENTORY_PREVIEW);
-        //#endif
-        //#if MC >= 11701
-        c.add(Configs.Visual.MINIHUD_CDA_BEACON_RANGE);
-        //#endif
-        //#if MC >= 11802
-        c.add(Configs.Visual.MINIHUD_FREE_CAMERA_BEACON_FIX);
-        //#endif
         //#if MC >= 12101
         c.add(Configs.Visual.COMPACT_STATUS_EFFECTS);
         c.add(Configs.Visual.COMPACT_STATUS_EFFECTS_ON_LEFT);
@@ -219,15 +222,6 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         c.add(Configs.Visual.LOCATOR_EXCLUDE);
         //#endif
         //#if MC >= 12111
-        c.add(Hotkeys.FAKE_PLAYER_RANGE_PREVIEW);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FULL_HEIGHT);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FACE_ALPHA);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LINE_ALPHA);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LOADING_COLOR);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_SIMULATION_COLOR);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK);
-        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK_COLOR);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE_MODE);
         c.add(Configs.Visual.BETTER_SNOW_COVERAGE_BLACKLIST);
@@ -240,25 +234,156 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         //#endif
         return c;
     }
+    private static List<IConfigBase> integrationConfigs(){
+        List<IConfigBase> c=new ArrayList<>();
+        for(List<IConfigBase> section:integrationSections().values())c.addAll(section);
+        return c;
+    }
+
+    /** Keep client mod checks separate from server capability and saved settings.
+     * 客户端模组可见性与服务端能力、配置持久化分离。
+     */
+    private static Map<String,List<IConfigBase>> integrationSections(){
+        Map<String,List<IConfigBase>> sections=new LinkedHashMap<>();
+        String prefix="dds-tweak.gui.integration.";
+        FabricLoader loader=FabricLoader.getInstance();
+        List<IConfigBase> c=new ArrayList<>();
+        c.add(Configs.Tweaks.ENHANCED_INVENTORY_GUI);
+        c.add(Configs.Tweaks.SHULKER_RESTOCK_ENABLED);
+        c.add(Configs.Tweaks.SHULKER_RESTOCK_MODE);
+        c.add(Configs.Tweaks.SHULKER_RESTOCK_WHITELIST);
+        c.add(Configs.Tweaks.SHULKER_RESTOCK_BLACKLIST);
+        c.add(Configs.Tweaks.SHULKER_RESTOCK_THRESHOLD);
+        //#if MC >= 11601
+        c.add(Configs.Tweaks.CAMERA_PLAYER_SELECTOR);
+        c.add(Hotkeys.CAMERA_PLAYER_SELECTOR);
+        c.add(Configs.Tweaks.CAMERA_SHOW_PLAYER_NAMES);
+        //#endif
+        //#if MC >= 12111
+        c.add(Hotkeys.FAKE_PLAYER_DISTANCE);
+        c.add(Hotkeys.FAKE_PLAYER_RANGE_PREVIEW);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FULL_HEIGHT);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_FACE_ALPHA);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LINE_ALPHA);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_LOADING_COLOR);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_SIMULATION_COLOR);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK);
+        c.add(Configs.Visual.FAKE_PLAYER_RANGE_WEAK_COLOR);
+        //#endif
+        c.add(Hotkeys.DDS_UNDO);
+        c.add(Hotkeys.DDS_REDO);
+        c.add(Hotkeys.OPEN_CARPET_RULE_MANAGER);
+        sections.put(prefix+"server",c);
+        c=new ArrayList<>();
+        //#if MC >= 12111
+        if(ddstweak.feature.litematicareplace.runtime.LitematicaReplaceAvailability.isSupported()){
+            c.add(Configs.Tweaks.LITEMATICA_REPLACE_PRESERVE_STATE);
+            //#if MC >= 12111
+            c.add(Configs.Tweaks.SCHEMATIC_INVENTORY_ENABLED);
+            c.add(Configs.Tweaks.SCHEMATIC_INVENTORY_HIGHLIGHT);
+            c.add(Hotkeys.SCHEMATIC_INVENTORY_FOCUS);
+            c.add(Hotkeys.SCHEMATIC_INVENTORY_REFRESH);
+            //#endif
+        }
+        //#endif
+        //#if MC >= 12111
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_ENABLED);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_REFILL_MODE);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_FILTER);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_WHITELIST);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_BLACKLIST);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_ALLOW_TOOLS);
+        c.add(Configs.Tweaks.SCHEMATIC_SUPPLY_ALLOW_NONSTACKABLE);
+        c.add(Hotkeys.OPEN_MATERIAL_MANAGER);
+        c.add(Hotkeys.MATERIAL_SELECTION_MODE);
+        c.add(Hotkeys.MATERIAL_ADD_CONTAINER);
+        //#endif
+        sections.put(prefix+"litematica",c);
+        c=new ArrayList<>();
+        //#if MC >= 12111 && MC <= 260300
+        if(loader.isModLoaded("litematica-printer")
+                &&ddstweak.feature.printerqcamute.PrinterQcaSoundPolicy.supportsGameVersion(
+                loader.getModContainer("minecraft").map(m->m.getMetadata().getVersion().getFriendlyString()).orElse(""))){
+            c.add(Configs.Tweaks.DISABLE_AUTOMATED_QCA_SOUNDS);
+        }
+        //#endif
+        sections.put(prefix+"printer",c);
+        c=new ArrayList<>();
+        if(loader.isModLoaded("minihud")){
+            //#if MC >= 12101
+            c.add(Configs.Visual.MINIHUD_INDEPENDENT_INVENTORY_PREVIEW);
+            //#endif
+            //#if MC >= 11701
+            c.add(Configs.Visual.MINIHUD_CDA_BEACON_RANGE);
+            //#endif
+            //#if MC >= 11802
+            if(loader.isModLoaded("tweakeroo")){
+                c.add(Configs.Visual.MINIHUD_FREE_CAMERA_BEACON_FIX);
+            }
+            //#endif
+        }
+        sections.put(prefix+"minihud",c);
+        c=new ArrayList<>();
+        //#if MC >= 12101
+        if(loader.isModLoaded("tweakeroo")){
+            c.add(Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT);
+        }
+        //#endif
+        sections.put(prefix+"tweakeroo",c);
+        return sections;
+    }
     private static List<IConfigBase> clientConfigs(){
         List<IConfigBase> c=new ArrayList<>();
         c.add(Hotkeys.OPEN_CONFIG_SCREEN);
-        c.add(Hotkeys.OPEN_CARPET_RULE_MANAGER);
-        //#if MC >= 12111
-        c.add(Hotkeys.FAKE_PLAYER_DISTANCE);
-        //#endif
         c.add(Configs.Tweaks.SHOW_ORIGINAL_CONFIG_NAME);
         c.add(Configs.Tweaks.ORIGINAL_CONFIG_NAME_SCALE);
         c.add(Configs.Visual.PLAYER_HEAD_WINDOW_ICON);
         c.add(Configs.Tweaks.CLIENT_STARTUP_SOUND);
-        c.add(Hotkeys.DDS_UNDO);
-        c.add(Hotkeys.DDS_REDO);
+        c.add(Configs.Tweaks.QUICK_MUTE);
         c.add(Configs.Tweaks.AUTO_LOG_CLEANUP);
         c.add(Configs.Tweaks.AUTO_LOG_CLEANUP_MODE);
         c.add(Configs.Tweaks.AUTO_LOG_KEEP_DAYS);
         c.add(Configs.Tweaks.AUTO_LOG_KEEP_LIMIT);
         return c;
     }
+    private static int indentFor(IConfigBase config){
+        return ConfigRowGrouping.depth(config,PARENTS)*CHILD_LABEL_INDENT;
+    }
+
+    /** Style native label rows without adding a config or overriding rendering.
+     * 使用原生标签行突出分组，不新增配置或接管渲染。
+     */
+    private static final class SectionHeaderOption extends WidgetConfigOption {
+        SectionHeaderOption(int x,int y,int width,int height,int labelWidth,int configWidth,
+                ConfigOptionWrapper wrapper,int index,DDSTweakConfigScreen screen,WidgetListConfigOptions list){
+            super(x,y,width,height,labelWidth,configWidth,wrapper,index,screen,list);
+            for(WidgetBase widget:subWidgets){
+                if(widget instanceof WidgetLabel){
+                    WidgetLabel label=(WidgetLabel)widget;
+                    label.setY(y+height-ConfigRowGrouping.SECTION_HEADER_HEIGHT+1);
+                    label.setHeight(10);
+                    label.setWidth(Math.max(0,width-4));
+                    break;
+                }
+            }
+            // Match the native reset button's translated width and version-specific gap.
+            int resetWidth=new ButtonGeneric(0,0,-1,20,StringUtils.translate("malilib.gui.button.reset.caps")).getWidth();
+            //#if MC >= 11802
+            int resetGap=2;
+            //#else
+            //$$ int resetGap=4;
+            //#endif
+            int lineWidth=ConfigRowGrouping.sectionDividerWidth(width,labelWidth,configWidth,
+                    MALILIB_LABEL_GAP,resetGap,resetWidth);
+            if(lineWidth>0){
+                WidgetLabel line=new WidgetLabel(x,y+height-2,lineWidth,1,0x00000000);
+                line.setBackgroundProperties(0,0x30FFFFFF,0x00000000,0x00000000);
+                addWidget(line);
+            }
+        }
+    }
+
     /** Shared DT-only label renderer; no global MaLiLib widget mixin. */
     private static class OriginalNameConfigOption extends WidgetConfigOption {
         // MaLiLib's config-name addLabel() uses white; match TweakerMore's RGB × 0.6.
@@ -298,7 +423,9 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
             availableNameWidth=availableWidth;
         }
 
-        //#if MC >= 12111
+        //#if MC >= 260400
+        //$$ @Override public void render(fi.dy.masa.malilib.render.GuiContext ctx,boolean selected){
+        //#elseif MC >= 12111
         @Override public void render(fi.dy.masa.malilib.render.GuiContext ctx,int mouseX,int mouseY,boolean selected){
         //#elseif MC >= 12108
         //$$ @Override public void render(net.minecraft.client.gui.GuiGraphics ctx,int mouseX,int mouseY,boolean selected){
@@ -340,7 +467,9 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 if(!subWidgets.contains(nativeNameLabel))subWidgets.add(0,nativeNameLabel);
             }
             try{
-                //#if MC >= 12108
+                //#if MC >= 260400
+                //$$ super.render(ctx,selected);
+                //#elseif MC >= 12108
                 super.render(ctx,mouseX,mouseY,selected);
                 //#elseif MC >= 11600
                 //$$ super.render(mouseX,mouseY,selected,ctx);
@@ -515,7 +644,13 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 Configs.Visual.LOCATOR_NEARBY_ONLY,Configs.Visual.LOCATOR_PLAYER_FILTER,
                 Configs.Visual.LOCATOR_INCLUDE,Configs.Visual.LOCATOR_EXCLUDE);
         //#endif
+        group(parents,Hotkeys.DDS_UNDO,Hotkeys.DDS_REDO);
         //#if MC >= 12111
+        group(parents,Configs.Tweaks.SCHEMATIC_INVENTORY_HIGHLIGHT,Hotkeys.SCHEMATIC_INVENTORY_FOCUS,Hotkeys.SCHEMATIC_INVENTORY_REFRESH);
+        //#endif
+        //#if MC >= 12111
+        group(parents,Hotkeys.OPEN_MATERIAL_MANAGER,Hotkeys.MATERIAL_SELECTION_MODE,Hotkeys.MATERIAL_ADD_CONTAINER);
+        group(parents,Hotkeys.FAKE_PLAYER_DISTANCE,Hotkeys.FAKE_PLAYER_RANGE_PREVIEW);
         group(parents,Hotkeys.FAKE_PLAYER_RANGE_PREVIEW,Configs.Visual.FAKE_PLAYER_RANGE_HEIGHT,
                 Configs.Visual.FAKE_PLAYER_RANGE_FULL_HEIGHT,Configs.Visual.FAKE_PLAYER_RANGE_FACE_ALPHA,
                 Configs.Visual.FAKE_PLAYER_RANGE_LINE_ALPHA,Configs.Visual.FAKE_PLAYER_RANGE_LOADING_COLOR,
@@ -531,6 +666,12 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         group(parents,Configs.Tweaks.SHULKER_RESTOCK_ENABLED,Configs.Tweaks.SHULKER_RESTOCK_MODE,
                 Configs.Tweaks.SHULKER_RESTOCK_WHITELIST,Configs.Tweaks.SHULKER_RESTOCK_BLACKLIST,
                 Configs.Tweaks.SHULKER_RESTOCK_THRESHOLD);
+        //#if MC >= 12111
+        group(parents,Configs.Tweaks.SCHEMATIC_SUPPLY_ENABLED,
+                Configs.Tweaks.SCHEMATIC_SUPPLY_REFILL_MODE,Configs.Tweaks.SCHEMATIC_SUPPLY_FILTER,
+                Configs.Tweaks.SCHEMATIC_SUPPLY_WHITELIST,Configs.Tweaks.SCHEMATIC_SUPPLY_BLACKLIST,
+                Configs.Tweaks.SCHEMATIC_SUPPLY_ALLOW_TOOLS,Configs.Tweaks.SCHEMATIC_SUPPLY_ALLOW_NONSTACKABLE);
+        //#endif
         group(parents,Configs.Tweaks.SHOW_ORIGINAL_CONFIG_NAME,Configs.Tweaks.ORIGINAL_CONFIG_NAME_SCALE);
         return parents;
     }
@@ -580,7 +721,17 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                     screen.getConfigWidth(),MALILIB_LABEL_GAP+LABEL_TO_CONTROL_GAP,RESET_AND_EDGE_SPACE);
             return labelWidth;
         }
+        @Override protected boolean getShouldSortList(){
+            return tab!=ConfigGuiTab.INTEGRATIONS&&super.getShouldSortList();
+        }
+        @Override protected int getBrowserEntryHeightFor(ConfigOptionWrapper entry){
+            return entry!=null&&entry.getType()==ConfigOptionWrapper.Type.LABEL
+                    ?ConfigRowGrouping.sectionHeaderHeight(listContents.isEmpty()||entry==listContents.get(0))
+                    :super.getBrowserEntryHeightFor(entry);
+        }
         @Override protected WidgetConfigOption createListEntryWidget(int x,int y,int index,boolean odd,ConfigOptionWrapper entry){
+            if(entry.getType()==ConfigOptionWrapper.Type.LABEL)
+                return new SectionHeaderOption(x,y,browserEntryWidth,getBrowserEntryHeightFor(entry),maxLabelWidth,configWidth,entry,index,screen,this);
             return new GroupedConfigOption(x,y,browserEntryWidth,browserEntryHeight,maxLabelWidth,configWidth,
                     entry,index,screen,this);
         }
@@ -594,9 +745,6 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
             this.screen=screen;
         }
 
-        private static int indentFor(IConfigBase config){
-            return PARENTS.containsKey(config)?CHILD_LABEL_INDENT:0;
-        }
         private static boolean isGroupParent(IConfigBase config){
             return PARENTS.containsValue(config);
         }
@@ -608,7 +756,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 ButtonGeneric disclosure=new ButtonGeneric(x+labelWidth+10+LABEL_TO_CONTROL_GAP,y+1,20,20,"",
                         EXPANDED.contains(config)?MaLiLibIcons.ARROW_UP:MaLiLibIcons.ARROW_DOWN);
                 disclosure.setIconAlignment(LeftRight.CENTER);
-                addButton(disclosure,(button,mouse)->screen.toggleGroup(config));
+                addButton(disclosure,(IButtonActionListener)(button,mouse)->screen.toggleGroup(config));
             }
         }
 
@@ -625,7 +773,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
                 if(available>=68){
                     ButtonGeneric refresh=new ButtonGeneric(x+labelWidth-68,y+1,66,20,
                             StringUtils.translate("dds-tweak.redstone_inspector.rescan_short"));
-                    addButton(refresh,(button,mouse)->RedstoneInspectorFeature.requestRescan());
+                    addButton(refresh,(IButtonActionListener)(button,mouse)->RedstoneInspectorFeature.requestRescan());
                 }
             }
             //#endif
@@ -667,13 +815,23 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     //$$             if(ConfigRowGrouping.showOriginalName(c.getConfigGuiDisplayName(),c.getName())){
     //$$                 label=ConfigRowGrouping.displayWidth(label,getStringWidth(c.getName()),1f);
     //$$             }
-    //$$             width=Math.max(width,label+(PARENTS.containsKey(c)?CHILD_LABEL_INDENT:0));
+    //$$             width=Math.max(width,label+indentFor(c));
     //$$         }
     //$$         configWidth=ConfigRowGrouping.controlWidth(browserEntryWidth,width,
     //$$                 screen.getConfigWidth(),MALILIB_LABEL_GAP+LABEL_TO_CONTROL_GAP,RESET_AND_EDGE_SPACE);
     //$$         return width;
     //$$     }
+    //$$     @Override protected boolean getShouldSortList(){
+    //$$         return tab!=ConfigGuiTab.INTEGRATIONS&&super.getShouldSortList();
+    //$$     }
+    //$$     @Override protected int getBrowserEntryHeightFor(ConfigOptionWrapper entry){
+    //$$         return entry!=null&&entry.getType()==ConfigOptionWrapper.Type.LABEL
+    //$$                 ?ConfigRowGrouping.sectionHeaderHeight(listContents.isEmpty()||entry==listContents.get(0))
+    //$$                 :super.getBrowserEntryHeightFor(entry);
+    //$$     }
     //$$     @Override protected WidgetConfigOption createListEntryWidget(int x,int y,int index,boolean odd,ConfigOptionWrapper entry){
+    //$$         if(entry.getType()==ConfigOptionWrapper.Type.LABEL)
+    //$$             return new SectionHeaderOption(x,y,browserEntryWidth,getBrowserEntryHeightFor(entry),maxLabelWidth,configWidth,entry,index,screen,this);
     //$$         return new LegacyConfigOption(x,y,browserEntryWidth,browserEntryHeight,maxLabelWidth,
     //$$                 configWidth,entry,index,screen,this);
     //$$     }
@@ -686,7 +844,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
     //$$         this.screen=screen;
     //$$     }
     //$$     @Override protected void addConfigOption(int x,int y,float zLevel,int labelWidth,int width,IConfigBase config){
-    //$$         int indent=PARENTS.containsKey(config)?CHILD_LABEL_INDENT:0;
+    //$$         int indent=indentFor(config);
     //$$         int disclosure=PARENTS.containsValue(config)?22:0;
     //$$         super.addConfigOption(x+indent,y,zLevel,Math.max(20,labelWidth-indent)+disclosure+LABEL_TO_CONTROL_GAP,
     //$$                 width-disclosure-LABEL_TO_CONTROL_GAP,config);
@@ -706,7 +864,7 @@ public final class DDSTweakConfigScreen extends GuiConfigsBase {
         @Override public void actionPerformedWithButton(ButtonBase b,int mouse){DDSTweakConfigScreen.tab=tab;parent.reCreateListWidget();if(parent.getListWidget()!=null)parent.getListWidget().resetScrollbarPosition();parent.initGui();}
     }
     private enum ConfigGuiTab{
-        FEATURES("dds-tweak.gui.button.config_gui.features"),TWEAKS("dds-tweak.gui.button.config_gui.tweaks"),VISUAL("dds-tweak.gui.button.config_gui.visual"),CLIENT("dds-tweak.gui.button.config_gui.client");
+        FEATURES("dds-tweak.gui.button.config_gui.features"),TWEAKS("dds-tweak.gui.button.config_gui.tweaks"),VISUAL("dds-tweak.gui.button.config_gui.visual"),INTEGRATIONS("dds-tweak.gui.button.config_gui.integrations"),CLIENT("dds-tweak.gui.button.config_gui.client");
         private final String key;ConfigGuiTab(String key){this.key=key;}String display(){return StringUtils.translate(key);}
     }
 }

@@ -36,7 +36,11 @@ public final class BlockSoundTracker {
     public static void initialize(){
         if(initialized)return;
         initialized=true;
+        //#if MC >= 260400
+        //$$ Minecraft.getInstance().getSoundManager().addListener((sound,ignored,range,audible)->onSound(sound));
+        //#else
         Minecraft.getInstance().getSoundManager().addListener((sound,ignored,range)->onSound(sound));
+        //#endif
         ClientTickEvents.END_CLIENT_TICK.register(BlockSoundTracker::tick);
         WorldOverlayManager.registerLayer("ddstweak:block_sound_tracker", 100, BlockSoundRenderer::render);
         Configs.Visual.BLOCK_SOUND_TRACKER.getKeybind().setCallback((action,key)->{

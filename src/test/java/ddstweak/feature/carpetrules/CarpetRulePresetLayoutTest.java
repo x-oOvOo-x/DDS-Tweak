@@ -56,8 +56,8 @@ final class CarpetRulePresetLayoutTest {
                 .replace("\r\n","\n");
         assertTrue(screen.contains("emptyImportButton=button("));
         assertTrue(screen.contains("this::importPresets"));
-        assertTrue(screen.contains("emptyImportButton.visible=selected==null&&showSidebar()"));
-        assertTrue(screen.contains("exportButton.visible=importButton.visible=selected!=null"));
+        assertTrue(screen.contains("MinecraftCompat.setWidgetVisible(emptyImportButton,selected==null&&showSidebar()&&!importing&&!naming&&!pickingRule);"));
+        assertTrue(screen.contains("MinecraftCompat.setWidgetVisible(exportButton,MinecraftCompat.setWidgetVisible(importButton,selected!=null&&!narrowDetail&&!importing&&!naming));"));
         assertTrue(screen.contains(
                 "if(showMiddle()&&(selected!=null||importing||naming||pickingRule)){"));
     }

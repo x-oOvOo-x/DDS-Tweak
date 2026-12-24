@@ -8,7 +8,9 @@ import net.minecraft.client.gui.GuiGraphics;
 //#elseif MC >= 11600
 //$$ import com.mojang.blaze3d.vertex.PoseStack;
 //#endif
-//#if MC >= 12106
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 12106
 import net.minecraft.client.renderer.RenderPipelines;
 //#elseif MC >= 12102
 //$$ import net.minecraft.client.renderer.RenderType;
@@ -56,7 +58,9 @@ public final class GuiIconRenderer {
         //#else
         //$$ ResourceLocation sprite=new ResourceLocation(namespace,path);
         //#endif
-        //#if MC >= 12106
+        //#if MC >= 260400
+        //$$ graphics.blitSprite(GuiPipeline.TEXTURED,sprite,x,y,width,height,tint);
+        //#elseif MC >= 12106
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,sprite,x,y,width,height,tint);
         //#elseif MC >= 12102
         //$$ graphics.blitSprite(RenderType::guiTextured,sprite,x,y,width,height,tint);

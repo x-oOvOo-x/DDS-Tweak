@@ -28,6 +28,10 @@ public final class ItemPickerConfigBindings {
         register(Configs.Tweaks.SHULKER_RESTOCK_BLACKLIST, ItemPickerKind.ITEM,
                 "dds-tweak.config.tweaks.prettyName.shulkerRestockBlacklist");
         //#if MC >= 12111
+        register(Configs.Tweaks.SCHEMATIC_SUPPLY_WHITELIST, ItemPickerKind.ITEM,
+                "dds-tweak.config.tweaks.prettyName.schematicMaterialSupplyWhitelist");
+        register(Configs.Tweaks.SCHEMATIC_SUPPLY_BLACKLIST, ItemPickerKind.ITEM,
+                "dds-tweak.config.tweaks.prettyName.schematicMaterialSupplyBlacklist");
         register(Configs.Visual.BETTER_SNOW_COVERAGE_BLACKLIST, ItemPickerKind.BLOCK,
                 "dds-tweak.config.visual.prettyName.betterSnowCoverageBlacklist");
         register(Configs.Visual.BETTER_SNOW_COVERAGE_WHITELIST, ItemPickerKind.BLOCK,

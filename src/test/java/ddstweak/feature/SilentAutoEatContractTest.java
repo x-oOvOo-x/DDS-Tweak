@@ -1397,10 +1397,12 @@ final class SilentAutoEatContractTest {
 
     @Test void containerScrollMixinOnlyTargetsDeclaredOverride() throws Exception {
         String input=read("src/main/java/ddstweak/mixin/feature/silentautoeat/ContainerScreenInputMixin.java");
-        int gate=input.indexOf("//#if MC >= 12102");
+        int gate=input.indexOf("//#if MC >= 12102 && MC < 260400");
         int scroll=input.indexOf("@Inject(method=\"mouseScrolled\"",gate);
         int end=input.indexOf("//#endif",gate);
         assertTrue(gate>=0&&scroll>gate&&end>scroll);
+        String fallback=read("src/main/java/ddstweak/mixin/feature/silentautoeat/LegacyContainerScrollMixin.java");
+        assertTrue(fallback.contains("//#if MC < 12102 || MC >= 260400"));
         assertFalse(input.contains("//#if MC >= 12002"));
         assertFalse(input.contains("double amount,CallbackInfoReturnable<Boolean>"));
         assertTrue(input.contains("ddstweak$silentAutoEatContainerClick"));

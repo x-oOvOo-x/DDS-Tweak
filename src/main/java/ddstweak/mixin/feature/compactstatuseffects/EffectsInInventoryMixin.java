@@ -22,7 +22,9 @@ import net.minecraft.client.gui.Gui;
 //#endif
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.EffectsInInventory;
-//#if MC >= 12106
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 12106
 import net.minecraft.client.renderer.RenderPipelines;
 //#else
 //$$ import net.minecraft.client.renderer.RenderType;
@@ -74,7 +76,12 @@ public abstract class EffectsInInventoryMixin {
             //#else
             GuiGraphics graphics,
             //#endif
+            //#if MC >= 260400
+            //$$ CallbackInfo ci){
+            //$$ int mouseX=graphics.mouseX(),mouseY=graphics.mouseY();
+            //#else
             int mouseX,int mouseY,CallbackInfo ci){
+            //#endif
         if(!CompactStatusEffectsFeature.enabled()){
             CompactStatusEffectsFeature.setBounds(screen,null);
             return;
@@ -296,7 +303,13 @@ public abstract class EffectsInInventoryMixin {
     }
 
     //#if MC >= 12111
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Invoker("extractEffects")
+    //$$ protected abstract void ddstweak$invokeVanillaEffect264(GuiGraphicsExtractor graphics,Collection<MobEffectInstance> effects,int x0,int yStep,int maxWidth);
+    //$$ @Unique private void ddstweak$invokeVanillaEffect(GuiGraphicsExtractor graphics,Collection<MobEffectInstance> effects,int x0,int yStep,int mouseX,int mouseY,int maxWidth){
+    //$$     ddstweak$invokeVanillaEffect264(graphics,effects,x0,yStep,maxWidth);
+    //$$ }
+    //#elseif MC >= 260100
     //$$ @Invoker("extractEffects")
     //$$ protected abstract void ddstweak$invokeVanillaEffect(GuiGraphicsExtractor graphics,Collection<MobEffectInstance> effects,int x0,int yStep,int mouseX,int mouseY,int maxWidth);
     //#else
@@ -340,7 +353,9 @@ public abstract class EffectsInInventoryMixin {
             GuiGraphics graphics,
             //#endif
             MobEffectInstance effect,int x,int y,int width,int height){
-        //#if MC >= 260200
+        //#if MC >= 260400
+        //$$ graphics.blitSprite(GuiPipeline.TEXTURED,Hud.getMobEffectSprite(effect.getEffect()),x,y,width,height);
+        //#elseif MC >= 260200
         //$$ graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Hud.getMobEffectSprite(effect.getEffect()),x,y,width,height);
         //#elseif MC >= 12106
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Gui.getMobEffectSprite(effect.getEffect()),x,y,width,height);
@@ -358,7 +373,9 @@ public abstract class EffectsInInventoryMixin {
             GuiGraphics graphics,
             //#endif
             int x,int y,int size){
-        //#if MC >= 12106
+        //#if MC >= 260400
+        //$$ graphics.blitSprite(GuiPipeline.TEXTURED,MinecraftCompat.id("minecraft","hud/effect_background"),x,y,size,size);
+        //#elseif MC >= 12106
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,MinecraftCompat.id("minecraft","hud/effect_background"),x,y,size,size);
         //#else
         //$$ graphics.blitSprite(RenderType::guiTextured,MinecraftCompat.id("minecraft","hud/effect_background"),x,y,size,size);
@@ -433,7 +450,11 @@ public abstract class EffectsInInventoryMixin {
             //#else
             GuiGraphics graphics,
             //#endif
+            //#if MC >= 260400
+            //$$ CallbackInfo ci){
+            //#else
             int mouseX,int mouseY,CallbackInfo ci){
+            //#endif
         if(!ddstweak$translated)return;
         //#if MC >= 260100
         //$$ graphics.pose().popMatrix();

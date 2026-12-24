@@ -187,7 +187,10 @@ final class CameraQuickCommandEditorScreen extends Screen {
         //#endif
     }
 
-    //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics){super.extractBackground(graphics);}
+    //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics){int mouseX=graphics.mouseX(),mouseY=graphics.mouseY();drawBase(graphics);ScreenRenderCompat.withExtractorMouse(graphics,syncScopeHover(mouseX,mouseY),mouseY,()->super.extractRenderState(graphics));drawOverlay(graphics,mouseX,mouseY);}
+    //#elseif MC >= 260100
     //$$ @Override public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){super.extractBackground(graphics,mouseX,mouseY,partialTick);}
     //$$ @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick){drawBase(graphics);super.extractRenderState(graphics,syncScopeHover(mouseX,mouseY),mouseY,partialTick);drawOverlay(graphics,mouseX,mouseY);}
     //#elseif MC >= 12002

@@ -6,6 +6,10 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.components.inventory.SlotWidget;
+//$$ import net.minecraft.client.gui.components.Tooltip;
+//#endif
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -17,12 +21,53 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 
+//#if MC >= 260400
+//$$ @Mixin(SlotWidget.class)
+//#else
 @Mixin(AbstractContainerScreen.class)
+//#endif
 /**
  * Projects Auto Eat inventory visuals without modifying backing stacks.
  * 仅投影自动进食的背包显示，不修改实际物品。
  */
 public abstract class ContainerScreenRenderMixin {
+    //#if MC >= 260400
+    //$$ @WrapOperation(
+    //$$         method={"extractWidgetRenderState","showTooltipWithItemInHand"},
+    //$$         at=@At(value="INVOKE",target="Lnet/minecraft/world/inventory/Slot;getItem()Lnet/minecraft/world/item/ItemStack;"),
+    //$$         require=1
+    //$$ )
+    //$$ private ItemStack ddstweak$projectWidgetStack(Slot slot,Operation<ItemStack> original){
+    //$$     ItemStack upstream=original.call(slot);
+    //$$     LocalPlayer player=Minecraft.getInstance().player;
+    //$$     return player==null?upstream:SilentAutoEatPresentation.projectContainerStack(player,slot,upstream);
+    //$$ }
+    //$$
+    //$$ @WrapOperation(
+    //$$         method="extractTooltipForNextRenderPass",
+    //$$         at=@At(value="INVOKE",target="Lnet/minecraft/world/inventory/Slot;hasItem()Z"),
+    //$$         require=1
+    //$$ )
+    //$$ private boolean ddstweak$projectWidgetHasItem(Slot slot,Operation<Boolean> original){
+    //$$     LocalPlayer player=Minecraft.getInstance().player;
+    //$$     if(player==null||!SilentAutoEatPresentation.isPresentedContainerSlot(player,slot))
+    //$$         return original.call(slot);
+    //$$     return !SilentAutoEatPresentation.projectContainerStack(player,slot,ItemStack.EMPTY).isEmpty();
+    //$$ }
+    //$$
+    //$$ @WrapOperation(
+    //$$         method={"updateTooltip","updateTooltipNarration"},
+    //$$         at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/components/inventory/SlotWidget$TooltipProvider;forSlot(Lnet/minecraft/world/inventory/Slot;)Lnet/minecraft/client/gui/components/Tooltip;"),
+    //$$         require=1
+    //$$ )
+    //$$ private Tooltip ddstweak$projectWidgetTooltip(SlotWidget.TooltipProvider provider,Slot slot,Operation<Tooltip> original){
+    //$$     LocalPlayer player=Minecraft.getInstance().player;
+    //$$     if(player==null||!SilentAutoEatPresentation.isPresentedContainerSlot(player,slot))
+    //$$         return original.call(provider,slot);
+    //$$     ItemStack presented=SilentAutoEatPresentation.projectContainerStack(player,slot,slot.getItem());
+    //$$     return presented.isEmpty()?provider.forEmptySlot(slot):provider.forFilledSlot(slot,presented);
+    //$$ }
+    //#else
     //#if MC >= 12111
     @Shadow protected Slot hoveredSlot;
     //#if MC < 260100
@@ -177,5 +222,6 @@ public abstract class ContainerScreenRenderMixin {
     //$$         return original.call(slot);
     //$$     return !SilentAutoEatPresentation.projectContainerStack(player,slot,ItemStack.EMPTY).isEmpty();
     //$$ }
+    //#endif
     //#endif
 }

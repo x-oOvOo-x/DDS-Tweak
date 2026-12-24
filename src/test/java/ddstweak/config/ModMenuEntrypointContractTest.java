@@ -45,7 +45,7 @@ final class ModMenuEntrypointContractTest {
         while (versions.find()) supported.add(versions.group(1));
         supported.add("1.14.4");
 
-        settings.getAsJsonArray("activeVersions").forEach(version ->
+        settings.getAsJsonArray("versions").forEach(version ->
                 assertTrue(supported.contains(version.getAsString()), "Missing Mod Menu API: " + version));
         assertTrue(gradle.contains("modMenuApi.transitive = false"));
         assertTrue(gradle.contains("'compileOnly' : 'modCompileOnly'"));

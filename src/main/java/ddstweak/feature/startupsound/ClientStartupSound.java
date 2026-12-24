@@ -28,6 +28,10 @@ public final class ClientStartupSound {
         if(minecraft.getSoundManager().getAvailableSounds().isEmpty())return;
 
         pending=false;
+        //#if MC >= 260400
+        //$$ minecraft.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.EXPERIENCE_ORB_PICKUP)));
+        //#else
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP,1.0F));
+        //#endif
     }
 }

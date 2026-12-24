@@ -368,16 +368,16 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(screen.contains("hover?0x58000000:0x22000000"));
         assertTrue(screen.contains("0x547E858B"));
         assertTrue(screen.contains("if(hover)CameraSlotRender.fill(graphics,x,y,SLOT,SLOT")); // avatars retain hover-only frames
-        assertTrue(screen.contains("private List<CameraTooltipLine> tooltip("));
+        assertTrue(screen.contains("private List<TooltipLine> tooltip("));
         assertTrue(screen.contains("MinecraftCompat.grayLiteral"));
         assertTrue(screen.contains("renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>of(new CameraTooltipRuleComponent(bodyWidth))"));
         assertTrue(screen.contains("renderComponentTooltip(graphics,legacy,mouseX,mouseY)"));
         assertTrue(screen.contains("CameraTooltipRuleComponent"));
         assertTrue(screen.contains("CameraTooltipDivider.drawLegacyRule"));
         assertTrue(screen.contains("graphics.renderTooltip(font,legacy,Optional.<net.minecraft.world.inventory.tooltip.TooltipComponent>empty()"));
-        assertTrue(screen.contains("CameraTooltipContentComponent"));
-        assertTrue(screen.contains("CameraTooltipLine.description("));
-        assertTrue(screen.contains("CameraTooltipLine.command("));
+        assertTrue(screen.contains("TooltipContentComponent"));
+        assertTrue(screen.contains("TooltipLine.description("));
+        assertTrue(screen.contains("TooltipLine.command("));
         assertTrue(screen.contains("groupLabel(graphics,\"dds-tweak.camera.group.fake\""));
         assertTrue(screen.contains("groupLabel(graphics,\"dds-tweak.camera.group.real\""));
         assertTrue(screen.contains("CameraBackground.drawNavigationRules(graphics,width,l.top)"));
@@ -407,7 +407,7 @@ final class CameraPlayerSelectorContractTest {
         assertTrue(compat.contains("CameraCommandProfile.validate(action,profile.get(action))==null"));
         assertTrue(compat.contains("if(!configured(profile,action))return false;"));
         assertFalse(screen.contains("CameraSelectorCompat.available(minecraft,profile,action)"));
-        assertTrue(screen.contains("CameraTooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)))"));
+        assertTrue(screen.contains("TooltipLine.command(MinecraftCompat.grayLiteral(CameraCommandSyntax.display(command)))"));
         assertFalse(screen.contains("MinecraftCompat.grayTranslatable(\"dds-tweak.camera.unsupported\")"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_DIRECT_TP"));
         assertTrue(screen.contains("CameraCommandProfile.Action.PLAYER_FOLLOW"));

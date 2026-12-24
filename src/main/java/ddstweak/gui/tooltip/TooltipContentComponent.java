@@ -1,4 +1,4 @@
-package ddstweak.feature.cameraplayerselector;
+package ddstweak.gui.tooltip;
 
 //#if MC >= 12106
 import ddstweak.platform.minecraft.ScreenRenderCompat;
@@ -14,13 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Draws a complete Camera tooltip as one native tooltip component, preserving vanilla placement.
- * 通过原版 Tooltip 组件绘制 Camera 提示内容，并保留原版定位。
+ * Draws semantic tooltip rows with command backgrounds through the native tooltip pipeline.
+ * 通过原版 Tooltip 管线绘制语义化提示行及命令底框。
  */
-final class CameraTooltipContentComponent implements ClientTooltipComponent {
+public final class TooltipContentComponent implements ClientTooltipComponent {
     static final float DESCRIPTION_SCALE=0.90F,COMMAND_SCALE=0.85F;
     static final int COMMAND_PADDING_X=3,COMMAND_PADDING_Y=1;
-    static final int COMMAND_BACKGROUND=0x88404040,DIVIDER_COLOR=CameraTooltipDivider.DIVIDER_COLOR;
+    static final int COMMAND_BACKGROUND=0x88404040,DIVIDER_COLOR=0xFF777777;
     private static final int DIVIDER_HEIGHT=5,SPACER_HEIGHT=3;
     private static final int BODY_CONTENT_OFFSET_Y=1,COMMAND_TEXT_EXTRA_OFFSET_Y=1;
     static final int SINGLE_COMPONENT_HEIGHT_COMPENSATION=2,VANILLA_TOOLTIP_BOTTOM_PADDING=3;
@@ -28,15 +28,15 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
     private final List<Row> rows;
     private final int width,height;
 
-    CameraTooltipContentComponent(List<CameraTooltipLine> lines,Font font){
+    public TooltipContentComponent(List<TooltipLine> lines,Font font){
         rows=new ArrayList<>(lines.size()+1);
         int contentWidth=0,bodyTextWidth=0,totalHeight=0;
-        boolean skipInitialSpacer=lines.size()>1&&lines.get(0).kind==CameraTooltipLine.Kind.TITLE
-                &&lines.get(1).kind==CameraTooltipLine.Kind.SPACER;
+        boolean skipInitialSpacer=lines.size()>1&&lines.get(0).kind==TooltipLine.Kind.TITLE
+                &&lines.get(1).kind==TooltipLine.Kind.SPACER;
         for(int i=0;i<lines.size();i++){
-            CameraTooltipLine line=lines.get(i);
+            TooltipLine line=lines.get(i);
             if(skipInitialSpacer&&i==1)continue;
-            if(line.kind==CameraTooltipLine.Kind.SPACER){
+            if(line.kind==TooltipLine.Kind.SPACER){
                 rows.add(Row.spacer());
                 totalHeight+=SPACER_HEIGHT;
                 continue;
@@ -44,17 +44,17 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
             ClientTooltipComponent text=ClientTooltipComponent.create(line.component.getVisualOrderText());
             float scale=scaleFor(line.kind);
             int textWidth=scaledWidth(text.getWidth(font),scale);
-            int rowWidth=line.kind==CameraTooltipLine.Kind.COMMAND?commandWidth(textWidth):textWidth;
+            int rowWidth=line.kind==TooltipLine.Kind.COMMAND?commandWidth(textWidth):textWidth;
             int textHeight=componentHeight(text,font);
             int scaledTextHeight=scaledHeight(textHeight,scale);
-            int rowHeight=line.kind==CameraTooltipLine.Kind.COMMAND?commandHeight(scaledTextHeight):textHeight;
+            int rowHeight=line.kind==TooltipLine.Kind.COMMAND?commandHeight(scaledTextHeight):textHeight;
             Row row=new Row(line.kind,text,scale,rowWidth,rowHeight);
             rows.add(row);
             contentWidth=Math.max(contentWidth,rowWidth);
-            if(line.kind!=CameraTooltipLine.Kind.TITLE)bodyTextWidth=Math.max(bodyTextWidth,textWidth);
+            if(line.kind!=TooltipLine.Kind.TITLE)bodyTextWidth=Math.max(bodyTextWidth,textWidth);
             totalHeight+=rowHeight;
         }
-        if(rows.size()>1&&rows.get(0).kind==CameraTooltipLine.Kind.TITLE&&bodyTextWidth>0){
+        if(rows.size()>1&&rows.get(0).kind==TooltipLine.Kind.TITLE&&bodyTextWidth>0){
             rows.add(1,Row.divider(bodyTextWidth));
             totalHeight+=DIVIDER_HEIGHT;
         }
@@ -73,9 +73,9 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
         // Vanilla subtracts 2 px when laying out a single tooltip component.
         return contentHeight+SINGLE_COMPONENT_HEIGHT_COMPENSATION;
     }
-    static float scaleFor(CameraTooltipLine.Kind kind){
-        return kind==CameraTooltipLine.Kind.TITLE?1.0F
-                :kind==CameraTooltipLine.Kind.COMMAND?COMMAND_SCALE:DESCRIPTION_SCALE;
+    static float scaleFor(TooltipLine.Kind kind){
+        return kind==TooltipLine.Kind.TITLE?1.0F
+                :kind==TooltipLine.Kind.COMMAND?COMMAND_SCALE:DESCRIPTION_SCALE;
     }
 
     private static int componentHeight(ClientTooltipComponent component,Font font){
@@ -102,17 +102,17 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
             int x,int y){
         int rowY=y;
         for(Row row:rows){
-            if(row.kind==CameraTooltipLine.Kind.SPACER){
+            if(row.kind==TooltipLine.Kind.SPACER){
                 rowY+=row.height;
                 continue;
             }
-            if(row.kind==CameraTooltipLine.Kind.DIVIDER){
+            if(row.kind==TooltipLine.Kind.DIVIDER){
                 ScreenRenderCompat.fill(graphics,x,rowY+2,x+row.width,rowY+3,DIVIDER_COLOR);
-            }else if(row.kind==CameraTooltipLine.Kind.COMMAND){
+            }else if(row.kind==TooltipLine.Kind.COMMAND){
                 ScreenRenderCompat.fill(graphics,x,rowY,x+row.width,rowY+row.height,COMMAND_BACKGROUND);
             }
             rowY+=row.height;
-            if(row.kind==CameraTooltipLine.Kind.DIVIDER)rowY+=BODY_CONTENT_OFFSET_Y;
+            if(row.kind==TooltipLine.Kind.DIVIDER)rowY+=BODY_CONTENT_OFFSET_Y;
         }
     }
 
@@ -127,12 +127,12 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
         for(Row row:rows){
             if(row.text==null){
                 rowY+=row.height;
-                if(row.kind==CameraTooltipLine.Kind.DIVIDER)rowY+=BODY_CONTENT_OFFSET_Y;
+                if(row.kind==TooltipLine.Kind.DIVIDER)rowY+=BODY_CONTENT_OFFSET_Y;
                 continue;
             }
-            int textX=x+(row.kind==CameraTooltipLine.Kind.COMMAND?COMMAND_PADDING_X:0);
+            int textX=x+(row.kind==TooltipLine.Kind.COMMAND?COMMAND_PADDING_X:0);
             int scaledTextHeight=scaledHeight(componentHeight(row.text,font),row.scale);
-            int textY=rowY+(row.kind==CameraTooltipLine.Kind.COMMAND
+            int textY=rowY+(row.kind==TooltipLine.Kind.COMMAND
                     ?commandTextOffsetY(row.height,scaledTextHeight):0);
             if(row.scale==1.0F)drawText(row.text,graphics,font,textX,textY);
             else{
@@ -162,16 +162,16 @@ final class CameraTooltipContentComponent implements ClientTooltipComponent {
     }
 
     private static final class Row {
-        final CameraTooltipLine.Kind kind;
+        final TooltipLine.Kind kind;
         final ClientTooltipComponent text;
         final float scale;
         final int width,height;
 
-        Row(CameraTooltipLine.Kind kind,ClientTooltipComponent text,float scale,int width,int height){
+        Row(TooltipLine.Kind kind,ClientTooltipComponent text,float scale,int width,int height){
             this.kind=kind;this.text=text;this.scale=scale;this.width=width;this.height=height;
         }
-        static Row spacer(){return new Row(CameraTooltipLine.Kind.SPACER,null,1.0F,0,SPACER_HEIGHT);}
-        static Row divider(int width){return new Row(CameraTooltipLine.Kind.DIVIDER,null,1.0F,width,DIVIDER_HEIGHT);}
+        static Row spacer(){return new Row(TooltipLine.Kind.SPACER,null,1.0F,0,SPACER_HEIGHT);}
+        static Row divider(int width){return new Row(TooltipLine.Kind.DIVIDER,null,1.0F,width,DIVIDER_HEIGHT);}
     }
 }
 //#endif

@@ -23,8 +23,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Never changes the real player Inventory, held items, or the world renderer.
  * 仅修改背包角色预览的渲染状态，不修改真实背包。
  */
+//#if MC >= 260400
+//$$ @Mixin(net.minecraft.client.gui.GuiGraphicsExtractor.class)
+//#else
 @Mixin(InventoryScreen.class)
+//#endif
 public abstract class InventoryPreviewMixin {
+    //#if MC >= 260400
+    //$$ @Inject(method="entity(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FLorg/joml/Vector3fc;Lorg/joml/Quaternionfc;Lorg/joml/Quaternionfc;IIII)V",at=@At("HEAD"),require=1)
+    //$$ private void ddstweak$projectPreviewHands(EntityRenderState renderState,float scale,org.joml.Vector3fc translation,
+    //$$         org.joml.Quaternionfc rotation,org.joml.Quaternionfc camera,int x0,int y0,int x1,int y1,
+    //$$         org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci){
+    //$$     Minecraft minecraft=Minecraft.getInstance();
+    //$$     LocalPlayer player=SilentAutoEatPresentation.inventoryPortraitPlayer();
+    //$$     if(player==null||player!=minecraft.player||!SilentAutoEat.isPresentationActive(player))return;
+    //$$     if(!(renderState instanceof ArmedEntityRenderState state))return;
+    //#else
     @Inject(
             method="extractRenderState(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;",
             at=@At("RETURN")
@@ -34,6 +48,7 @@ public abstract class InventoryPreviewMixin {
         LocalPlayer player=minecraft.player;
         if(player==null||entity!=player||!SilentAutoEat.isPresentationActive(player))return;
         if(!(cir.getReturnValue() instanceof ArmedEntityRenderState state))return;
+    //#endif
 
         ItemStack actualMain=player.getMainHandItem();
         ItemStack visualMain=SilentAutoEatPresentation.projectMainhand(player,actualMain);

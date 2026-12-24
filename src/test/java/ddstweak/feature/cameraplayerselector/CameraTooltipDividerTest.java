@@ -1,5 +1,7 @@
 package ddstweak.feature.cameraplayerselector;
 
+import ddstweak.gui.tooltip.TooltipLine;
+
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +14,7 @@ final class CameraTooltipDividerTest {
 
     @Test void titleRemainsOriginalWeightAndSingleLineHintsStayUndivided(){
         Component title=Component.literal("Alex");
-        List<CameraTooltipLine> lines=List.of(CameraTooltipLine.title(title));
+        List<TooltipLine> lines=List.of(TooltipLine.title(title));
         assertSame(title,lines.get(0).component);
         assertFalse(lines.get(0).component.getStyle().isBold());
         List<Component> legacy=CameraTooltipDivider.legacyComponents(lines);
@@ -24,9 +26,9 @@ final class CameraTooltipDividerTest {
         Component title=Component.literal("Alex");
         Component description=Component.literal("Camera teleport");
         Component command=Component.literal("/c tp Alex with a much longer command");
-        List<CameraTooltipLine> lines=List.of(
-                CameraTooltipLine.title(title),CameraTooltipLine.spacer(),
-                CameraTooltipLine.description(description),CameraTooltipLine.command(command));
+        List<TooltipLine> lines=List.of(
+                TooltipLine.title(title),TooltipLine.spacer(),
+                TooltipLine.description(description),TooltipLine.command(command));
         List<Component> legacy=CameraTooltipDivider.legacyComponents(lines);
         assertEquals(3,legacy.size());
         assertSame(title,legacy.get(0));

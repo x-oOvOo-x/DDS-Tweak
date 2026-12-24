@@ -31,7 +31,7 @@ final class TweakerooFlyDecelerationCompatTest {
         assertEquals(incoming, TweakerooFlyDecelerationCompat.decelerateHorizontal(incoming, 1.0D));
     }
 
-    @Test void toggleIsPersistedListedInFeaturesAndTranslatedForAllSupportedLocales() throws Exception {
+    @Test void toggleIsPersistedListedInIntegrationsAndTranslatedForAllSupportedLocales() throws Exception {
         String configs = Files.readString(Path.of("src/main/java/ddstweak/config/Configs.java"));
         String screen = Files.readString(Path.of("src/main/java/ddstweak/gui/DDSTweakConfigScreen.java"));
         String feature = Files.readString(Path.of("src/main/java/ddstweak/feature/tweakeroofly/TweakerooFlyDecelerationCompat.java"));
@@ -42,10 +42,18 @@ final class TweakerooFlyDecelerationCompatTest {
         String options = tweaks.substring(tweaks.indexOf("public static final List<IConfigBase> OPTIONS=ImmutableList.of("));
         assertTrue(options.contains("TWEAKEROO_FLY_DECELERATION_COMPAT,"),
                 "The toggle must be registered in Tweaks.OPTIONS even after version preprocessing");
+        String integrations = screen.substring(screen.indexOf("private static List<IConfigBase> integrationConfigs()"),
+                screen.indexOf("private static List<IConfigBase> clientConfigs()"));
+        int groupEnd = integrations.indexOf("sections.put(prefix+\"tweakeroo\",c);");
+        int gate = integrations.lastIndexOf("//#if MC >= 12101",groupEnd);
+        assertTrue(gate >= 0 && groupEnd > gate);
+        String group = integrations.substring(gate,groupEnd);
+        assertTrue(group.contains("if(loader.isModLoaded(\"tweakeroo\"))"));
+        assertTrue(group.contains("c.add(Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT);"));
+        assertTrue(group.contains("//#endif"));
         String features = screen.substring(screen.indexOf("private static List<IConfigBase> featureConfigs()"),
                 screen.indexOf("private static List<IConfigBase> tweakConfigs()"));
-        assertTrue(features.contains("c.add(Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT);"));
-        assertTrue(features.contains("//#if MC >= 12101"));
+        assertFalse(features.contains("TWEAKEROO_FLY_DECELERATION_COMPAT"));
         assertTrue(feature.contains("Configs.Tweaks.TWEAKEROO_FLY_DECELERATION_COMPAT.getBooleanValue()"));
 
         for (String language : new String[] {"en_us", "zh_cn", "zh_tw"}) {

@@ -70,7 +70,11 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
     //#endif
     private static MenuType<?> menuType(PlayerInventoryContext context){if(PlayerInventoryLayouts.isGcaController(context))return MenuType.GENERIC_9x3;if(PlayerInventoryLayouts.isInventory(context)||PlayerInventoryLayouts.isGcaEnder(context))return MenuType.GENERIC_9x6;int rows=PlayerInventoryLayouts.enderRows(context);if(rows==3)return MenuType.GENERIC_9x3;if(rows==6)return MenuType.GENERIC_9x6;throw new IllegalArgumentException("Unsupported layout");}
     private void addEquipment(Container c){addSlot(new EquipmentClientSlot(c,0,8,8,EquipmentSlot.HEAD,helmetIcon()));addSlot(new EquipmentClientSlot(c,1,8,26,EquipmentSlot.CHEST,chestplateIcon()));addSlot(new EquipmentClientSlot(c,2,8,44,EquipmentSlot.LEGS,leggingsIcon()));addSlot(new EquipmentClientSlot(c,3,8,62,EquipmentSlot.FEET,bootsIcon()));addSlot(new EquipmentClientSlot(c,4,77,62,EquipmentSlot.OFFHAND,shieldIcon()));}
+    //#if MC >= 260400
+    //$$ private void addInventory(Container main,Container hotbar,Inventory viewer){for(int r=0;r<3;r++)for(int c=0;c<9;c++)addSlot(new Slot(main,c+r*9,8+c*18,84+r*18,Slot.Section.CONTAINER));for(int c=0;c<9;c++)addSlot(new Slot(hotbar,c,8+c*18,142,Slot.Section.CONTAINER));addViewer(viewer,184,242);}
+    //#else
     private void addInventory(Container main,Container hotbar,Inventory viewer){for(int r=0;r<3;r++)for(int c=0;c<9;c++)addSlot(new Slot(main,c+r*9,8+c*18,84+r*18));for(int c=0;c<9;c++)addSlot(new Slot(hotbar,c,8+c*18,142));addViewer(viewer,184,242);}
+    //#endif
     private void addGcaInventory(SimpleContainer target,Inventory viewer){
         Container controls=new MappedContainer(target,GCA_CONTROL_MAPPING),equipment=new MappedContainer(target,GCA_EQUIPMENT_MAPPING),
                 main=new MappedContainer(target,GCA_MAIN_MAPPING),hotbar=new MappedContainer(target,GCA_HOTBAR_MAPPING);
@@ -84,18 +88,38 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
         // Keep fake main and fake hotbar as distinct Container identities. ItemScroller
         // discovers an inventory range by Slot.container identity; sharing one 36-slot
         // wrapper makes it treat both regions as a single sortable inventory.
+        //#if MC >= 260400
+        //$$ for(int i=0;i<27;i++){int r=i/9,col=i%9;addSlot(new Slot(main,i,8+col*18,84+r*18,Slot.Section.CONTAINER));}
+        //#else
         for(int i=0;i<27;i++){int r=i/9,col=i%9;addSlot(new Slot(main,i,8+col*18,84+r*18));}
+        //#endif
+        //#if MC >= 260400
+        //$$ for(int i=0;i<9;i++)addSlot(new Slot(hotbar,i,8+i*18,142,Slot.Section.CONTAINER));
+        //#else
         for(int i=0;i<9;i++)addSlot(new Slot(hotbar,i,8+i*18,142));
+        //#endif
         addViewer(viewer,184,242);
     }
+    //#if MC >= 260400
+    //$$ private void addGcaController(Container target,Inventory viewer){for(int i=0;i<GCA_CONTROLLER_END;i++){int r=i/9,c=i%9;addSlot(new Slot(target,i,8+c*18,84+r*18,Slot.Section.CONTAINER));}addViewer(viewer,184,242);}
+    //#else
     private void addGcaController(Container target,Inventory viewer){for(int i=0;i<GCA_CONTROLLER_END;i++){int r=i/9,c=i%9;addSlot(new Slot(target,i,8+c*18,84+r*18));}addViewer(viewer,184,242);}
+    //#endif
     private void addOrgInventory(SimpleContainer target,Inventory viewer){
         Container hotbar=new MappedContainer(target,ORG_HOTBAR_MAPPING),main=new MappedContainer(target,ORG_MAIN_MAPPING),
                 equipment=new MappedContainer(target,ORG_EQUIPMENT_MAPPING),disabled=new MappedContainer(target,ORG_DISABLED_MAPPING);
         // ItemScroller derives its initial sort domain from Slot.container identity. Keep
         // Org main/hotbar distinct just like the fixed GCA layout, while retaining menu ids.
+        //#if MC >= 260400
+        //$$ for(int i=0;i<9;i++)addSlot(new Slot(hotbar,i,8+i*18,142,Slot.Section.CONTAINER));
+        //#else
         for(int i=0;i<9;i++)addSlot(new Slot(hotbar,i,8+i*18,142));
+        //#endif
+        //#if MC >= 260400
+        //$$ for(int i=0;i<27;i++){int r=i/9,col=i%9;addSlot(new Slot(main,i,8+col*18,84+r*18,Slot.Section.CONTAINER));}
+        //#else
         for(int i=0;i<27;i++){int r=i/9,col=i%9;addSlot(new Slot(main,i,8+col*18,84+r*18));}
+        //#endif
         addSlot(new EquipmentClientSlot(equipment,0,8,8,EquipmentSlot.HEAD,helmetIcon()));
         addSlot(new EquipmentClientSlot(equipment,1,8,26,EquipmentSlot.CHEST,chestplateIcon()));
         addSlot(new EquipmentClientSlot(equipment,2,8,44,EquipmentSlot.LEGS,leggingsIcon()));
@@ -105,10 +129,26 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
         for(int i=0;i<ORG_DISABLED_MAPPING.length;i++)addSlot(hidden(disabled,i));
         addViewer(viewer,184,242);
     }
+    //#if MC >= 260400
+    //$$ private static Slot hidden(Container target,int index){return new Slot(target,index,-1000,-1000,Slot.Section.CONTAINER);}
+    //#else
     private static Slot hidden(Container target,int index){return new Slot(target,index,-1000,-1000);}
+    //#endif
+    //#if MC >= 260400
+    //$$ private void addViewer(Inventory viewer,int mainY,int hotbarY){for(int r=0;r<3;r++)for(int c=0;c<9;c++)addSlot(new Slot(viewer,c+(r+1)*9,8+c*18,mainY+r*18,Slot.Section.INVENTORY));for(int c=0;c<9;c++)addSlot(new Slot(viewer,c,8+c*18,hotbarY,Slot.Section.HOTBAR));}
+    //#else
     private void addViewer(Inventory viewer,int mainY,int hotbarY){for(int r=0;r<3;r++)for(int c=0;c<9;c++)addSlot(new Slot(viewer,c+(r+1)*9,8+c*18,mainY+r*18));for(int c=0;c<9;c++)addSlot(new Slot(viewer,c,8+c*18,hotbarY));}
+    //#endif
+    //#if MC >= 260400
+    //$$ private void addGcaEnder(SimpleContainer target,Inventory viewer){Container storage=new MappedContainer(target,GCA_ENDER_STORAGE_MAPPING);for(int i=0;i<GCA_ENDER_STORAGE_START;i++)addSlot(hidden(target,i));for(int i=0;i<27;i++){int r=i/9,c=i%9;addSlot(new Slot(storage,i,8+c*18,18+r*18,Slot.Section.CONTAINER));}addViewer(viewer,85,143);}
+    //#else
     private void addGcaEnder(SimpleContainer target,Inventory viewer){Container storage=new MappedContainer(target,GCA_ENDER_STORAGE_MAPPING);for(int i=0;i<GCA_ENDER_STORAGE_START;i++)addSlot(hidden(target,i));for(int i=0;i<27;i++){int r=i/9,c=i%9;addSlot(new Slot(storage,i,8+c*18,18+r*18));}addViewer(viewer,85,143);}
+    //#endif
+    //#if MC >= 260400
+    //$$ private void addEnder(Container target,Inventory viewer){for(int r=0;r<rows;r++)for(int c=0;c<9;c++)addSlot(new Slot(target,c+r*9,8+c*18,18+r*18,Slot.Section.CONTAINER));int offset=(rows-4)*18;addViewer(viewer,103+offset,161+offset);}
+    //#else
     private void addEnder(Container target,Inventory viewer){for(int r=0;r<rows;r++)for(int c=0;c<9;c++)addSlot(new Slot(target,c+r*9,8+c*18,18+r*18));int offset=(rows-4)*18;addViewer(viewer,103+offset,161+offset);}
+    //#endif
 
     //#if MC >= 260102
     //$$ @Override public void clicked(int slotId,int button,ContainerInput type,Player player){
@@ -234,7 +274,11 @@ public final class UnifiedPlayerInventoryMirrorMenu extends AbstractContainerMen
         //#if MC >= 11500
         private final Identifier emptyIcon;
         EquipmentClientSlot(Container c,int index,int x,int y,EquipmentSlot equipmentSlot,Identifier emptyIcon){
+            //#if MC >= 260400
+            //$$ super(c,index,x,y,Slot.Section.EQUIPMENT);this.equipmentSlot=equipmentSlot;this.emptyIcon=emptyIcon;
+            //#else
             super(c,index,x,y);this.equipmentSlot=equipmentSlot;this.emptyIcon=emptyIcon;
+            //#endif
         }
         //#else
         //$$ private final String emptyIcon;

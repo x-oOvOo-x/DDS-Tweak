@@ -50,7 +50,7 @@ final class CarpetRuleDefaultConfigTest {
         String network=java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/ddstweak/feature/carpetrules/CarpetRuleClientNetwork.java"));
         assertTrue(integrated.contains("DEFAULT_CONFIG_REFRESH_NS=TimeUnit.SECONDS.toNanos(5)"));
-        assertTrue(integrated.contains("readCachedDefaults(server,rules,revision)"));
+        assertTrue(integrated.contains("readCachedDefaults(server,rules,owners,revision)"));
         assertTrue(integrated.contains("static long defaultsRevision()"));
         assertTrue(integrated.contains("long revision=DEFAULTS_REVISION.get()"));
         assertTrue(network.contains("snapshot.defaultsRevision!=CarpetIntegratedRules.defaultsRevision()"));
@@ -90,7 +90,7 @@ final class CarpetRuleDefaultConfigTest {
         int mergeEnd=network.indexOf("Set<CarpetRuleCatalog.RuleKey> integratedSavedDefaults()",mergeStart);
         assertTrue(mergeStart>=0&&mergeEnd>mergeStart);
         String merged=network.substring(mergeStart,mergeEnd);
-        int remove=merged.indexOf("merged.removeIf(key->integratedKnownManagers.contains(key.manager()))");
+        int remove=merged.indexOf("merged.removeIf(key->integratedKnownRules.contains(key))");
         int add=merged.indexOf("merged.addAll(integratedDefaults)");
         assertTrue(remove>=0&&add>remove,
                 "Local removal must also clear a stale CDA saved-default entry");
@@ -135,7 +135,7 @@ final class CarpetRuleDefaultConfigTest {
             CarpetRuleDefaultConfig.ReadResult state=
                     CarpetRuleDefaultConfig.readManagers(root,fallback,registered);
             assertTrue(state.known());
-            assertEquals(3,state.knownManagers().size());
+            assertEquals(3,state.knownRules().size());
             assertTrue(state.rules().contains(registered.get(0).key()));
             assertTrue(state.rules().contains(registered.get(1).key()));
             assertTrue(state.rules().contains(registered.get(2).key()));
@@ -178,12 +178,57 @@ final class CarpetRuleDefaultConfigTest {
             CarpetRuleDefaultConfig.ReadResult state=
                     CarpetRuleDefaultConfig.readManagers(root,fallback,registered);
             assertFalse(state.known());
-            assertTrue(state.knownManagers().contains("carpet"));
-            assertFalse(state.knownManagers().contains("bad"));
+            assertTrue(state.knownRules().contains(registered.get(0).key()));
+            assertFalse(state.knownRules().contains(registered.get(1).key()));
         }finally{
             java.nio.file.Files.delete(root.resolve("bad.conf"));
             java.nio.file.Files.delete(root);
             java.nio.file.Files.delete(fallback);
+        }
+    }
+
+    @Test void orgAndCarpetUseDifferentFilesEvenWithinOneManager() throws Exception {
+        java.nio.file.Path root=java.nio.file.Files.createTempDirectory("dt-org-defaults");
+        java.nio.file.Path json=root.resolve("config/carpet-org-addition/rules.json");
+        CarpetRuleCatalog.RemoteRule core=rule("carpet","coreRule"),org=rule("carpet","shulkerBoxStackable");
+        java.util.List<CarpetRuleCatalog.RemoteRule> rules=Arrays.asList(core,org);
+        java.util.Map<CarpetRuleCatalog.RuleKey,String> owners=Collections.singletonMap(org.key(),"carpet-org-addition");
+        try{
+            java.nio.file.Files.createDirectories(json.getParent());
+            java.nio.file.Files.writeString(root.resolve("carpet.conf"),"coreRule true\nshulkerBoxStackable false\n");
+            java.nio.file.Files.writeString(json,"{\"data_version\":5,\"rules\":{\"shulkerBoxStackable\":\"true\",\"coreRule\":\"false\"}}");
+            CarpetRuleDefaultConfig.ReadResult state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.47.0");
+            assertTrue(state.known());
+            assertEquals("true",state.values().get(core.key()));
+            assertEquals("true",state.values().get(org.key()));
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"unverified-version");
+            assertFalse(state.knownRules().contains(org.key()));
+            assertFalse(state.values().containsKey(org.key()));
+            assertTrue(state.knownRules().contains(core.key()));
+            assertEquals("true",state.values().get(core.key()));
+            java.nio.file.Files.writeString(json,"{\"data_version\":5,\"rules\":{}}");
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.47.0");
+            assertTrue(state.knownRules().contains(org.key()));
+            assertFalse(state.values().containsKey(org.key()));
+            java.nio.file.Files.writeString(json,"{\"data_version\":4,\"rules\":{\"shulkerBoxStackable\":\"true\"}}");
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.47.0");
+            assertFalse(state.knownRules().contains(org.key()));
+            assertTrue(state.knownRules().contains(core.key()));
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.46.0");
+            assertEquals("true",state.values().get(org.key()));
+            java.nio.file.Files.writeString(json,"not json");
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.47.0");
+            assertFalse(state.knownRules().contains(org.key()));
+            assertEquals("true",state.values().get(core.key()));
+            java.nio.file.Files.delete(json);
+            state=CarpetRuleDefaultConfig.readManagers(root,root,rules,owners,"1.47.0");
+            assertFalse(state.knownRules().contains(org.key()));
+        }finally{
+            try(java.util.stream.Stream<java.nio.file.Path> files=java.nio.file.Files.walk(root)){
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(x->{
+                    try{java.nio.file.Files.deleteIfExists(x);}catch(java.io.IOException ignored){}
+                });
+            }
         }
     }
 

@@ -41,7 +41,7 @@ class RedstoneInspectorWiringTest {
         assertTrue(screen.contains("c.add(Configs.Visual.REDSTONE_INSPECTOR)"));
         assertTrue(screen.contains("c.add(Configs.Visual.REDSTONE_INSPECTOR_VIEW)"));
         assertTrue(screen.contains("group(parents,Configs.Visual.REDSTONE_INSPECTOR,"));
-        assertTrue(screen.contains("addButton(refresh,(button,mouse)->RedstoneInspectorFeature.requestRescan())"));
+        assertTrue(screen.contains("addButton(refresh,(IButtonActionListener)(button,mouse)->RedstoneInspectorFeature.requestRescan())"));
         assertFalse(screen.contains("createRedstoneRefreshButton("));
         assertTrue(feature.contains("public static boolean requestRescan()"));
         assertTrue(source("src/main/java/ddstweak/feature/redstoneinspector/RedstoneScanJob.java")

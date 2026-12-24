@@ -9,6 +9,9 @@ import ddstweak.platform.minecraft.MinecraftCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
+//#if MC >= 260400
+//$$ import net.minecraft.world.inventory.ContainerInput;
+//#endif
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
@@ -16,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * ItemScroller's final valid-slot click gateway. Vanilla/player clicks do not
@@ -29,18 +33,33 @@ public abstract class ItemScrollerAccessorUtilsMixin {
     @Unique private static final org.apache.logging.log4j.Logger LOG=
             org.apache.logging.log4j.LogManager.getLogger("dds.playerinventory.dt");
 
-    //#if MC >= 12108
+    //#if MC >= 260400
+    //$$ @Inject(method="handleMouseClick(Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)Z",at=@At("HEAD"),cancellable=true,require=1,remap=false)
+    //$$ private static void ddsTweak$guardAutomation(AbstractContainerScreen<?> screen,Slot slot,
+    //$$                                                int slotId,int button,ContainerInput action,CallbackInfoReturnable<Boolean> cir){
+    //$$     Boolean result=ddsTweak$automationResult(screen,slot,slotId,button,action);
+    //$$     if(result!=null)cir.setReturnValue(result);
+    //$$ }
+    //#elseif MC >= 12108
     @Inject(method="handleMouseClick",at=@At("HEAD"),cancellable=true,require=1,remap=false)
     private static void ddsTweak$guardAutomation(AbstractContainerScreen<?> screen,Slot slot,
                                                    int slotId,int button,@Coerce Object action,CallbackInfo ci){
-        if(!(screen.getMenu() instanceof UnifiedPlayerInventoryMirrorMenu))return;
+        if(ddsTweak$automationResult(screen,slot,slotId,button,action)!=null)ci.cancel();
+    }
+    //#endif
+
+    //#if MC >= 12108
+    // Null delegates to Item Scroller; true/false reports handled success or rejection.
+    // null 交还 Item Scroller；true/false 表示已接管的成功或拒绝结果。
+    @Unique private static Boolean ddsTweak$automationResult(AbstractContainerScreen<?> screen,Slot slot,
+                                                              int slotId,int button,Object action){
+        if(!(screen.getMenu() instanceof UnifiedPlayerInventoryMirrorMenu))return null;
         UnifiedPlayerInventoryMirrorMenu menu=(UnifiedPlayerInventoryMirrorMenu)screen.getMenu();
         int actual=slot==null?-1:menu.slots.indexOf(slot);
         if(actual<0||actual!=slotId){
             if(TRACE)LOG.info("itemscroller_click_block slot={} actual={} action={} reason=invalid_slot",
                     slotId,actual,action);
-            ci.cancel();
-            return;
+            return false;
         }
         String type=action instanceof Enum<?>?((Enum<?>)action).name():String.valueOf(action);
         if("QUICK_MOVE".equals(type)&&button==0
@@ -49,21 +68,19 @@ public abstract class ItemScrollerAccessorUtilsMixin {
                 &&screen instanceof UnifiedPlayerInventoryScreen
                 &&((UnifiedPlayerInventoryScreen)screen).ddsTweak$tryManualEquipmentQuickMove(actual)){
             if(TRACE)LOG.info("itemscroller_manual_equipment slot={} handled=true",actual);
-            ci.cancel();
-            return;
+            return true;
         }
         if(!PlayerInventorySlotPolicy.allowsAutomaticClick(menu,actual)){
             if(TRACE)LOG.info("itemscroller_click_block slot={} actual={} action={} reason=slot_policy",
                     slotId,actual,action);
-            ci.cancel();
-            return;
+            return false;
         }
-        if(!"QUICK_MOVE".equals(type)||menu.kind()!=PlayerInventoryKind.INVENTORY)return;
+        if(!"QUICK_MOVE".equals(type)||menu.kind()!=PlayerInventoryKind.INVENTORY)return null;
         // Non-equipment transfers still use ItemScroller's explicit storage-only planner.
         // 非装备操作继续采用原储物区白名单，避免开放自动整理装备槽。
         boolean moved=ItemScrollerDirectTransfer.moveSingle(menu,actual);
         if(TRACE)LOG.info("itemscroller_click_direct slot={} moved={}",actual,moved);
-        ci.cancel();
+        return moved;
     }
     //#endif
 }

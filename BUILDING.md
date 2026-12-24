@@ -2,11 +2,11 @@
 
 ## Requirements
 
-- Gradle 9.6.0 **via the committed wrapper** (`gradlew.bat` on Windows); do not replace it with a system Gradle command.
+- Gradle 9.8.0 **via the committed wrapper** (`gradlew.bat` on Windows); do not replace it with a system Gradle command.
 - JDK 25 for the full multi-version Gradle/CI build, with the required Java toolchains for individual game targets.
 - Network access to download Minecraft, Fabric, MaLiLib and other declared build dependencies.
 
-`settings.json` defines the current 21 active build targets (Minecraft 1.14.4–26.3). Each
+`settings.json` defines the current 23 active build targets (Minecraft 1.14.4–26.4.1). Each
 `versions/<minecraft>/gradle.properties` defines the matching Minecraft,
 Fabric Loader, Fabric API, MaLiLib and Java runtime requirements; **there is no single
 Java/Loader/MaLiLib version valid for all targets**.
@@ -18,6 +18,8 @@ Examples (verify the property files whenever preparing an installation):
 | 1.14.4 | 8 | >=0.17.0 | 0.10.0-dev.20+arne.2 |
 | 1.21.11 (core) | 21 | >=0.17.0 | 0.27.20 |
 | 26.3 | 25 | >=0.19.5 | 0.30.1 |
+| 26.4 | 25 | >=0.20.1 | 0.31.0 |
+| 26.4.1 | 25 | >=0.20.1 | 0.31.1 |
 
 Fabric API and MaLiLib are **external runtime dependencies** and are not bundled in DT
 release JARs. CDA is optional for general client features but required for applicable
@@ -29,7 +31,7 @@ CDA integrations. Always match a test instance to the requested target's depende
 # Targeted tests while developing
 .\gradlew.bat :1.21.11:test --stacktrace
 
-# Final aggregate build (includes root verification and all 21 active targets)
+# Final aggregate build (includes root verification and all 23 active targets)
 .\gradlew.bat buildAndGather --stacktrace
 ```
 

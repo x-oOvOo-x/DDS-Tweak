@@ -172,20 +172,26 @@ final class PlayerInventoryAutomationContractTest{
 
     @Test void continuousTooltipShowsPrimaryCommandThenOnceCommand()throws IOException{
         String screen=read("ddstweak/integration/dds/playerinventory/screen/UnifiedPlayerInventoryScreen.java");
-        assertTrue(screen.contains("lines.add(button.tooltip())"));
+        assertTrue(screen.contains("lines.add(TooltipLine.description(noExactStop?tr("));
+        assertTrue(screen.contains(":button.tooltip()));"));
         assertTrue(screen.contains("PlayerInventoryAction.ATTACK_CONTINUOUS:PlayerInventoryAction.USE_CONTINUOUS"));
-        assertTrue(screen.contains("dds-tweak.fakeplayer.action.once_hint"));
-        assertTrue(screen.contains("dds-tweak.fakeplayer.action.attack_once"));
-        assertTrue(screen.contains("dds-tweak.fakeplayer.action.use_once"));
-        assertTrue(screen.contains("appendCommandTooltip(lines,once,0)"));
-        assertTrue(screen.contains("MinecraftCompat.grayLiteral(\"/\"+command)"));
+        int primary = screen.indexOf("appendCommandTooltip(lines,noExactStop?PlayerInventoryAction.STOP_ALL:button.isSelected()?action:continuous,0)");
+        assertTrue(primary >= 0, "Missing primary command preview");
+        int spacer = screen.indexOf("lines.add(TooltipLine.spacer())", primary);
+        assertTrue(spacer > primary, "Missing spacer after the primary command");
+        int useOnce = screen.indexOf("MouseButtonHint.RIGHT.label(tr(\"dds-tweak.fakeplayer.action.use_once_hint\"))", spacer);
+        int attackOnce = screen.indexOf("MouseButtonHint.RIGHT.label(tr(\"dds-tweak.fakeplayer.action.attack_once_hint\"))", spacer);
+        int onceCommand = screen.indexOf("appendCommandTooltip(lines,once,0)", spacer);
+        assertTrue(useOnce > spacer && attackOnce > spacer && onceCommand > Math.max(useOnce, attackOnce),
+                "Both right-click hints must precede the once command preview");
+        assertTrue(screen.contains("lines.add(TooltipLine.command(MinecraftCompat.grayLiteral(\"/\"+command)))"));
         assertFalse(screen.contains("dds-tweak.fakeplayer.action.once_replaces"));
     }
 
     @Test void unsupportedActionsUseTwoTooltipLinesWithGrayStatus()throws IOException{
         String screen=read("ddstweak/integration/dds/playerinventory/screen/UnifiedPlayerInventoryScreen.java");
         String compat=read("ddstweak/platform/minecraft/MinecraftCompat.java");
-        assertTrue(screen.contains("Arrays.asList(b.tooltip(),unavailableReason(buttonAction(b)))"));
+        assertTrue(screen.contains("Arrays.asList(TooltipLine.description(b.tooltip()),TooltipLine.description(unavailableReason(buttonAction(b))))"));
         assertTrue(screen.contains("dds-tweak.fakeplayer.action.target_unresolved"));
         assertTrue(screen.contains("dds-tweak.fakeplayer.action.exact_stop_unavailable"));
         assertFalse(screen.contains("tr(\"dds-tweak.fakeplayer.action.unavailable\",b.tooltip())"));

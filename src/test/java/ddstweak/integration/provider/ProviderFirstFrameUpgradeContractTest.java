@@ -21,6 +21,10 @@ final class ProviderFirstFrameUpgradeContractTest {
         assertTrue(mixin.contains("ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()"));
         assertTrue(fallback.contains("method=\"containerTick\""));
         assertTrue(fallback.contains("ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()"));
+        String staging = read("src/main/java/ddstweak/integration/provider/EnhancedStorageScreen.java");
+        assertTrue(staging.contains("OrgPlayerInventoryOpenIntent.session(menu.containerId)!=null"));
+        assertTrue(staging.contains("ProviderPlayerInventoryScreenCoordinator.tryUpgradeCurrent()"));
+        assertTrue(staging.contains("((AbstractContainerScreen<?>)current).extractRenderState(g)"));
     }
 
     @Test void earlyUpgradeRetainsExactProviderAndSessionGuards() throws IOException {

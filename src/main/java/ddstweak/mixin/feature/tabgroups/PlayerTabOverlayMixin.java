@@ -55,7 +55,11 @@ public abstract class PlayerTabOverlayMixin {
     }
 
     //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @WrapOperation(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V",
+    //#else
     //$$ @WrapOperation(method = "extractRenderState",
+    //#endif
     //#else
     @WrapOperation(method = "render",
     //#endif
@@ -80,7 +84,12 @@ public abstract class PlayerTabOverlayMixin {
 
     /** Extend the Tab's surrounding background to contain the tallest column. */
     //#if MC >= 260100
-    //$$ @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+    //#if MC >= 260400
+    //$$ @WrapOperation(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V",
+    //#else
+    //$$ @WrapOperation(method = "extractRenderState",
+    //#endif
+    //$$         at = @At(value = "INVOKE",
     //$$         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 1), require = 1)
     //$$ private void ddstweak$background(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
     //#else
@@ -101,7 +110,12 @@ public abstract class PlayerTabOverlayMixin {
 
     /** A per-row pose keeps background, head, text, score and ping perfectly aligned. */
     //#if MC >= 260100
-    //$$ @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+    //#if MC >= 260400
+    //$$ @WrapOperation(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V",
+    //#else
+    //$$ @WrapOperation(method = "extractRenderState",
+    //#endif
+    //$$         at = @At(value = "INVOKE",
     //$$         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 2), require = 1)
     //$$ private void ddstweak$row(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
     //#else
@@ -121,7 +135,12 @@ public abstract class PlayerTabOverlayMixin {
 
     /** Ping is the last vanilla operation in a row. Pop even if drawing fails. */
     //#if MC >= 260100
-    //$$ @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+    //#if MC >= 260400
+    //$$ @WrapOperation(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V",
+    //#else
+    //$$ @WrapOperation(method = "extractRenderState",
+    //#endif
+    //$$         at = @At(value = "INVOKE",
     //$$         target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractPingIcon(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIILnet/minecraft/client/multiplayer/PlayerInfo;)V"), require = 1)
     //$$ private void ddstweak$endRow(PlayerTabOverlay overlay, GuiGraphicsExtractor graphics, int width, int x, int y,
     //$$                              PlayerInfo info, Operation<Void> original) {
@@ -143,7 +162,12 @@ public abstract class PlayerTabOverlayMixin {
 
     /** Footer content follows the extended Tab background. */
     //#if MC >= 260100
-    //$$ @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+    //#if MC >= 260400
+    //$$ @WrapOperation(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V",
+    //#else
+    //$$ @WrapOperation(method = "extractRenderState",
+    //#endif
+    //$$         at = @At(value = "INVOKE",
     //$$         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 3), require = 1)
     //$$ private void ddstweak$footer(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
     //#else
@@ -164,7 +188,11 @@ public abstract class PlayerTabOverlayMixin {
      * Always restore pending transforms, including on exceptional exit.
      */
     //#if MC >= 260100
+    //#if MC >= 260400
+    //$$ @WrapMethod(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V")
+    //#else
     //$$ @WrapMethod(method = "extractRenderState")
+    //#endif
     //$$ private void ddstweak$restorePose(GuiGraphicsExtractor graphics, int width,
     //$$                                   net.minecraft.world.scores.Scoreboard scoreboard,
     //$$                                   net.minecraft.world.scores.Objective objective, Operation<Void> original) {

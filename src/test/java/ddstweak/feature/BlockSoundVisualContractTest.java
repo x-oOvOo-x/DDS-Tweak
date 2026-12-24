@@ -43,7 +43,10 @@ final class BlockSoundVisualContractTest {
         assertTrue(shared.contains("MaLiLibPipelines.DEBUG_LINES_MASA_SIMPLE_NO_DEPTH_NO_CULL"));
         assertTrue(shared.contains("public static final class Batch implements AutoCloseable"));
         assertTrue(shared.contains("outlineContext.getBuilder()"));
-        assertTrue(shared.contains("//#if MC >= 260200"));
+        assertTrue(shared.contains("//#elseif MC >= 260200"));
+        assertTrue(shared.contains("//#if MC >= 260400"));
+        assertTrue(shared.contains("MaLiLibPipelines.POSITION_COLOR_TRANSLUCENT_NO_DEPTH, 0)"));
+        assertTrue(shared.contains("MaLiLibPipelines.DEBUG_LINES_TRANSLUCENT_NO_DEPTH, 0)"));
         assertFalse(shared.contains("RenderUtils.renderAreaSides(pos, pos,"),
                 "Non-batched rendering enables depth testing, losing through-wall fill");
         assertFalse(shared.contains("//$ "));

@@ -25,6 +25,22 @@ final class DdsQcaInputContractTest {
         assertFalse(c.contains("if(button==1)ddsTweak$resetGesture()"));
     }
     @Test void capabilityLossResetsActiveDrag()throws IOException{String c=read("src/main/java/ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.java");assertTrue(c.contains("!DdsQcaClientNetwork.canUseStorageClick()){ddsTweak$resetGesture();return false;"));assertTrue(c.contains("!DdsQcaClientNetwork.canUseCreativeStorage()"));}
+    @Test void pendingCreativeStorageNeverConsumesVanillaLeftOrMiddleClicks()throws IOException{
+        String c=read("src/main/java/ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.java");
+        int right=c.indexOf("if(!ddsTweak$isRightMouseButton(button))return false;");
+        int pending=c.indexOf("if(creative&&DdsQcaClientNetwork.creativeStoragePending(menu))return true;");
+        assertTrue(right>=0&&pending>right);
+    }
+    @Test void modernSlotLookupUsesTheScreenHoveredWidgetAccessor()throws IOException{
+        String c=read("src/main/java/ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.java");
+        assertTrue(c.contains("return MinecraftCompat.hoveredSlot(screen);"));
+        assertFalse(c.contains("screen.children()"));
+        assertFalse(c.contains("SlotGroup"));
+    }
+    @Test void repeatedEscapeCanFallThroughToVanillaClose()throws IOException{
+        String c=read("src/main/java/ddstweak/integration/dds/qca/DdsQcaClientNetwork.java");
+        assertTrue(c.contains("if(pendingBack==menu.containerId){clearNavigation();return false;}"));
+    }
     @Test void escapeAndCloseCancelOnlyWhenNavigateSendSucceeds()throws IOException{String c=read("src/main/java/ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.java");assertTrue(c.contains("sendNavigateBack(menu))ci.cancel()"));assertTrue(c.contains("InputConstants.KEY_ESCAPE&&DdsQcaClientNetwork.sendNavigateBack(menu)"));assertTrue(c.contains("if(key==256&&DdsQcaClientNetwork.sendNavigateBack(menu))"));}
     @Test void legacyInputSignaturesUseActivePreprocessMarkers()throws IOException{String c=read("src/main/java/ddstweak/mixin/integration/dds/qca/ContainerScreenInputMixin.java");for(String s:new String[]{"//$$ @Inject(method=\"keyPressed\"","//$$ @Inject(method=\"mouseClicked\"","//$$ @Inject(method=\"mouseDragged\"","//$$ @Inject(method=\"mouseReleased\""})assertTrue(c.contains(s),s);assertFalse(c.contains("\n    //$ @Inject(method=\"mouseDragged\""));}
     @Test void legacyCreativeOverridesShareGestureState()throws IOException{

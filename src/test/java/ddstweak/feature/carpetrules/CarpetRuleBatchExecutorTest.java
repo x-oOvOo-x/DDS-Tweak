@@ -171,7 +171,7 @@ final class CarpetRuleBatchExecutorTest {
         assertEquals(CarpetRuleBatchExecutor.Phase.RUNNING,f.batch.phase());
 
         f.tracker.observePersistence(Collections.singletonMap(FIRST,"true"),
-                Collections.singleton("carpet"),f.catalog.generation());
+                Collections.singleton(FIRST),f.catalog.generation());
         f.batch.advance(f.catalog,f.tracker,persistent,1400);
         assertEquals(2,f.sent);
         assertEquals(LAST,f.sentKey);
@@ -182,7 +182,7 @@ final class CarpetRuleBatchExecutorTest {
         Map<CarpetRuleCatalog.RuleKey,String> saved=new LinkedHashMap<>();
         saved.put(FIRST,"true");
         saved.put(LAST,"true");
-        f.tracker.observePersistence(saved,Collections.singleton("carpet"),f.catalog.generation());
+        f.tracker.observePersistence(saved,saved.keySet(),f.catalog.generation());
         f.batch.advance(f.catalog,f.tracker,persistent,1600);
         assertEquals(CarpetRuleBatchExecutor.Phase.COMPLETED,f.batch.phase());
         assertEquals(2,f.batch.completed());
@@ -210,7 +210,7 @@ final class CarpetRuleBatchExecutorTest {
         CarpetRuleOperationTracker.Operation op=f.tracker.history().get(0);
         f.tracker.acknowledge(op.id(),1,false,f.catalog.generation(),true);
         f.tracker.observePersistence(Collections.singletonMap(FIRST,"false"),
-                Collections.singleton("carpet"),f.catalog.generation());
+                Collections.singleton(FIRST),f.catalog.generation());
         f.batch.advance(f.catalog,f.tracker,persistent,1300);
         assertEquals(CarpetRuleBatchExecutor.Phase.STOPPED,f.batch.phase());
         assertEquals(CarpetRuleBatchExecutor.Failure.PERSISTENCE_MISMATCH,f.batch.failure());

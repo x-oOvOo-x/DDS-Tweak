@@ -23,7 +23,7 @@ public final class GcaPlayerInteractionIntent {
     private static final org.apache.logging.log4j.Logger TRACE_LOG=
             org.apache.logging.log4j.LogManager.getLogger("ddstweak.playerinventory");
     private static final long TTL_NANOS=3_000_000_000L;
-    private static final int SOURCE_UNBOUND=0,SOURCE_GCA=1,SOURCE_ORG_ENDER=2;
+    private static final int SOURCE_UNBOUND=0,SOURCE_GCA=1,SOURCE_ORG_ENDER=2,SOURCE_ORG_INVENTORY=3;
     private static Pending pending;
 
     static {DdsClientSessionHooks.registerConnectionResetHook(GcaPlayerInteractionIntent::clear);}
@@ -65,21 +65,24 @@ public final class GcaPlayerInteractionIntent {
         }
         Minecraft minecraft=Minecraft.getInstance();
         boolean gca=GcaPlayerInventoryAdapter.isGcaMenu(type,title);
-        boolean orgEnder=false;
+        boolean orgEnder=false,orgInventory=false;
         //#if MC >= 12111
         orgEnder=OrgPlayerInventoryAdapter.isClickedEnderTitle(type,title,previous.name);
         //#endif
+        //#if MC >= 260100
+        //$$ orgInventory=OrgPlayerInventoryAdapter.isClickedInventoryTitle(type,title,previous.name);
+        //#endif
         if(!fresh(previous.at,System.nanoTime())
                 ||minecraft.getConnection()!=previous.connection
-                ||!gca&&!orgEnder){
+                ||!gca&&!orgEnder&&!orgInventory){
             pending=null;
             if(TRACE)TRACE_LOG.info("gca_click_discard id={} menu_type={} title={}",containerId,type,title);
             return;
         }
         previous.containerId=containerId;
-        previous.menuSource=gca?SOURCE_GCA:SOURCE_ORG_ENDER;
+        previous.menuSource=gca?SOURCE_GCA:orgEnder?SOURCE_ORG_ENDER:SOURCE_ORG_INVENTORY;
         if(TRACE)TRACE_LOG.info("player_click_bound id={} source={} target={} title_match={}",
-                containerId,gca?"gca":"org_ender",previous.name,matchesTitle(title,previous.displayName));
+                containerId,gca?"gca":orgEnder?"org_ender":"org_inventory",previous.name,matchesTitle(title,previous.displayName));
     }
 
     /**
@@ -99,6 +102,12 @@ public final class GcaPlayerInteractionIntent {
         Target target=consumeBound(containerId,SOURCE_ORG_ENDER);
         if(TRACE&&target!=null)TRACE_LOG.info("org_ender_click_consume id={} target={}",containerId,target.name);
         return target;
+    }
+
+    /** 只消费已绑定的 Org 背包，不抢占 GCA 的六行菜单意图。 */
+    public static synchronized Target consumeOrgInventory(int containerId){
+        if(pending==null||pending.menuSource!=SOURCE_ORG_INVENTORY)return null;
+        return consumeBound(containerId,SOURCE_ORG_INVENTORY);
     }
 
     private static Target consumeBound(int containerId,int source){
