@@ -127,6 +127,18 @@ def request_json(url: str, token: str, data=None, content_type=None):
         ) from exc
 
 
+def upload_one(directory, item, version, changelog, ids, token, project_id, release_type):
+    file = directory / item["filename"]
+    meta = metadata_for(item, version, changelog, ids, release_type)
+    body, content_type = multipart(meta, file.name, file.read_bytes())
+    response = request_json(f"{API_BASE}/api/projects/{project_id}/upload-file",
+                            token, body, content_type)
+    file_id = response.get("id") if isinstance(response, dict) else None
+    if type(file_id) is not int or file_id <= 0:
+        raise RuntimeError(f"CurseForge did not confirm a file ID for {file.name}")
+    return file_id
+
+
 def publish(directory: Path, manifest: dict, changelog: str,
             token: str, project_id: int, release_type: str, receipt: Path,
             approved_ids=None) -> dict:
@@ -141,13 +153,8 @@ def publish(directory: Path, manifest: dict, changelog: str,
 
     for item in manifest["artifacts"]:
         file = directory / item["filename"]
-        meta = metadata_for(item, manifest["mod_version"], changelog, ids, release_type)
-        body, content_type = multipart(meta, file.name, file.read_bytes())
-        response = request_json(f"{API_BASE}/api/projects/{project_id}/upload-file",
-                                token, body, content_type)
-        file_id = response.get("id") if isinstance(response, dict) else None
-        if not isinstance(file_id, int) or file_id <= 0:
-            raise RuntimeError(f"CurseForge did not confirm a file ID for {file.name}")
+        file_id = upload_one(directory, item, manifest["mod_version"], changelog,
+                             ids, token, project_id, release_type)
         records.append({"minecraft": item["minecraft"], "filename": file.name,
                         "sha256": item["sha256"], "curseforge_file_id": file_id})
         receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
