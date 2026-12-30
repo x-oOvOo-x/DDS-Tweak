@@ -1,0 +1,65 @@
+name: Publish DDS Tweak to Modrinth
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published stable GitHub release tag (vX.Y.Z)'
+        type: string
+        required: true
+      publish:
+        description: 'Actually upload (false performs read-only preflight)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modrinth-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'x-oOvOo-x/DDS-Tweak' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate release tag input
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - name: Read exact tagged sources without running tagged scripts
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: tag-source
+          persist-credentials: false
+      - name: Download published GitHub release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false and .prerelease == false' release.json > /dev/null
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.jar' --pattern public-release-manifest.json --dir release-assets
+      - name: Verify GitHub artifacts and preflight Modrinth
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 tools/upload_modrinth.py --root tag-source --directory release-assets \
+            --tag "$TAG" --source-sha "$(git -C tag-source rev-parse HEAD)" --release release.json
+      - name: Publish verified artifacts and verify remote versions
+        if: ${{ inputs.publish }}
+        env:
+          TAG: ${{ inputs.tag }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          python3 tools/upload_modrinth.py --root tag-source --directory release-assets \
+            --tag "$TAG" --source-sha "$(git -C tag-source rev-parse HEAD)" --release release.json --publish
