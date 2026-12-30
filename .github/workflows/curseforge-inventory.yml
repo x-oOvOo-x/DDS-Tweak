@@ -1,0 +1,62 @@
+name: Inspect CurseForge version inventory
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/curseforge-inventory.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: ${{ github.repository == 'x-oOvOo-x/DDS-Tweak' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Read Author API version and type inventory (GET only)
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("CURSEFORGE_API_TOKEN")
+          if not token:
+              raise SystemExit("Missing CurseForge Author API credentials")
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          def get(path):
+              request = urllib.request.Request(
+                  "https://minecraft.curseforge.com" + path,
+                  headers={"X-Api-Token": token, "Accept": "application/json",
+                           "User-Agent": "DDS-Tweak inventory diagnostic"})
+              with urllib.request.build_opener(NoRedirect()).open(request, timeout=60) as response:
+                  result = json.load(response)
+              if not isinstance(result, list):
+                  raise ValueError("Unexpected CurseForge inventory")
+              return result
+
+          with open("settings.json", encoding="utf-8") as stream:
+              names = set(json.load(stream)["activeVersions"])
+          names.update(("Fabric", "Client"))
+          types = get("/api/game/version-types")
+          rows = get("/api/game/versions")
+          matches = [row for row in rows if row.get("name") in names]
+          print("TYPE_INVENTORY " + json.dumps(
+              [{"id": row.get("id"), "name": row.get("name")} for row in types],
+              ensure_ascii=True))
+          print("TARGET_INVENTORY " + json.dumps(
+              [{"id": row.get("id"), "name": row.get("name"),
+                "gameVersionTypeID": row.get("gameVersionTypeID")} for row in matches],
+              ensure_ascii=True))
+          PY
