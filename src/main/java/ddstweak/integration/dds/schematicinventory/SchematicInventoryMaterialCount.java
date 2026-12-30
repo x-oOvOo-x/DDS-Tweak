@@ -64,7 +64,16 @@ public final class SchematicInventoryMaterialCount {
     }
 
     public int availableForDisplay() {
-        return nativeAvailable + (int) Math.min(confirmedWarehouse, Integer.MAX_VALUE - (long) nativeAvailable);
+        return addWarehouse(nativeAvailable);
+    }
+
+    private int addWarehouse(int current) {
+        return addStock(current, confirmedWarehouse);
+    }
+
+    private static int addStock(int current, long stock) {
+        if (current < 0) return current;
+        return current + (int) Math.min(stock, Integer.MAX_VALUE - (long) current);
     }
 
     /**
@@ -72,11 +81,17 @@ public final class SchematicInventoryMaterialCount {
      * 仅用于显示；旧库存或历史库存必须标识，不参与原生备齐逻辑。
      */
     public String unconfirmedDisplayLabel() {
+        return unconfirmedDisplayLabel(nativeAvailable);
+    }
+
+    // For partial or historical observations, the getter already includes other mods but not DT stock.
+    // 部分或历史库存状态下，getter 已包含其他模组增量，但尚未包含 DT 库存。
+    String unconfirmedDisplayLabel(int current) {
+        if (current < 0) return null;
         return switch (status) {
             case COMPLETE, UNKNOWN -> null;
-            case PARTIAL -> "≥" + availableForDisplay();
-            case STALE, HISTORICAL -> String.valueOf(nativeAvailable
-                    + (int) Math.min(historicalWarehouse, Integer.MAX_VALUE - (long) nativeAvailable));
+            case PARTIAL -> "≥" + addWarehouse(current);
+            case STALE, HISTORICAL -> String.valueOf(addStock(current, historicalWarehouse));
         };
     }
 
@@ -85,7 +100,17 @@ public final class SchematicInventoryMaterialCount {
      * 原生列表无法区分部分库存的备齐状态，因此仅注入完整确认库存。
      */
     public int availableForNativeList() {
-        return status == Status.COMPLETE ? availableForDisplay() : nativeAvailable;
+        return availableForNativeList(nativeAvailable);
+    }
+
+    int availableForNativeList(int current) {
+        return status == Status.COMPLETE ? addWarehouse(current) : current;
+    }
+
+    // An identical entry already received COMPLETE stock through getCountAvailable().
+    // 同一条目的完整库存已由 getter 累加，独立 HUD 条目和部分库存仅在显示时补入。
+    int availableForHud(int current, boolean publishedEntry) {
+        return publishedEntry && status == Status.COMPLETE ? current : addWarehouse(current);
     }
 
     /**

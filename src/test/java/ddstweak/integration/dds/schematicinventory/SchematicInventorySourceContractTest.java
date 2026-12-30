@@ -129,8 +129,9 @@ final class SchematicInventorySourceContractTest {
         String list = source("src/main/java/ddstweak/integration/dds/schematicinventory/SchematicInventoryMaterialListClient.java");
         String row = source("src/main/java/ddstweak/mixin/integration/schematicinventory/MaterialInventoryRowMixin.java");
         assertTrue(list.contains("value.availableForNativeList()"));
-        assertTrue(list.contains("value.unconfirmedDisplayLabel()"));
-        assertTrue(list.contains("new Availability(confirmed, displayAvailable("));
+        assertTrue(list.contains("value.unconfirmedDisplayLabel(current)"));
+        assertTrue(list.contains("displayAvailable(value, confirmed, original)"));
+        assertTrue(list.contains("new Availability(confirmed, displayed,"));
         assertTrue(row.contains("@ModifyArg(method = \"render\""));
         assertTrue(row.contains("ordinal = 7"));
         assertTrue(row.contains("displayAvailable(entry, original)"));

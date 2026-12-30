@@ -23,7 +23,9 @@ final class SchematicInventoryMaterialHudContractTest {
         assertTrue(source.contains("private static MaterialListBase activeList"));
         assertTrue(source.contains("SchematicInventoryData.setMaterialDemand(mc,"));
         assertTrue(source.contains("MaterialListUtils.updateAvailableCounts(list.getMaterialsAll(), mc.player)"));
-        assertTrue(source.contains("return value.availableForNativeList()"));
+        String compact = source.replaceAll("\\s+", "");
+        assertTrue(compact.contains("value.availableForNativeList(current)"));
+        assertTrue(compact.contains("value.availableForHud(current,publishedStock.containsKey(entry))"));
         assertTrue(source.contains("activeList.getHudRenderer().shouldRenderInGuis()"));
         assertTrue(source.contains("SchematicInventoryData.pauseMaterialDemand()"));
         assertTrue(source.contains("previous.recreateFilteredList()"));
@@ -57,7 +59,10 @@ final class SchematicInventoryMaterialHudContractTest {
         assertTrue(hud.contains("mc.level == null || mc.player == null || mc.getConnection() == null"));
         assertTrue(hud.contains("cir.setReturnValue(0)"));
         assertTrue(hud.contains("cancellable = true, remap = false"));
-        assertTrue(client.contains("availableForDisplay()"));
+        assertTrue(client.contains("value.availableForHud(confirmed, true)"));
+        assertTrue(client.contains("entry.getCountAvailable() : value.availableForNativeList()"));
+        assertTrue(client.contains("displayAvailable(value, entry.getCountAvailable(), original)"));
+        assertTrue(client.contains("value.unconfirmedDisplayLabel(current)"));
         assertTrue(client.contains("hudRevision++"));
         assertTrue(hud.contains("@ModifyVariable(method = \"render\", at = @At(value = \"LOAD\", ordinal = 0)"));
         assertTrue(hud.contains("Ljava/util/List;sort(Ljava/util/Comparator;)V"));
@@ -154,6 +159,8 @@ final class SchematicInventoryMaterialHudContractTest {
         assertTrue(highlights.contains("List<String> ids = enabled() ? List.copyOf(neededMaterials) : List.of()"));
         assertTrue(entry.contains("SchematicInventoryMaterialListClient.NativeAvailability"));
         assertTrue(entry.contains("dds$getNativeAvailable()"));
+        assertTrue(entry.contains("@ModifyReturnValue"));
+        assertFalse(entry.contains("setReturnValue("));
         assertTrue(container.contains("method = \"extractSlot\""));
         assertTrue(container.contains("method = \"extractWidgetRenderState\""));
         assertTrue(container.contains("method = \"renderSlot\""));

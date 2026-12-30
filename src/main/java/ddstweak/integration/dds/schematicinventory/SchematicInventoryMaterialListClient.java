@@ -223,7 +223,6 @@ public final class SchematicInventoryMaterialListClient {
         publishedWarehouse.clear();
         hudReady.keySet().retainAll(locatorIds);
         String hudScope = boundScope == null ? null : boundScope.stockScope();
-        Map<MaterialListEntry, Availability> available = new IdentityHashMap<>();
         for (MaterialListEntry entry : list.getMaterialsAll()) {
             String id = targets.get(entry);
             if (id == null) continue;
@@ -238,9 +237,20 @@ public final class SchematicInventoryMaterialListClient {
                 if (row == null) hudReady.remove(id);
                 else hudReady.put(id, row);
             }
-            int confirmed = value.availableForNativeList();
-            available.put(entry, new Availability(confirmed, displayAvailable(entry, String.valueOf(confirmed)),
-                    value.availableForDisplay(), required));
+        }
+
+        // Sample the complete return chain only after all stock entries have been published.
+        // 完整发布库存后再读取返回链，使第三方数量变化也能刷新界面与 HUD。
+        boolean active = isActive(mc);
+        Map<MaterialListEntry, Availability> available = new IdentityHashMap<>();
+        for (var stock : publishedStock.entrySet()) {
+            MaterialListEntry entry = stock.getKey();
+            SchematicInventoryMaterialCount value = stock.getValue();
+            int confirmed = active ? entry.getCountAvailable() : value.availableForNativeList();
+            String original = String.valueOf(confirmed);
+            String displayed = active ? displayAvailable(value, confirmed, original) : original;
+            available.put(entry, new Availability(confirmed, displayed, value.availableForHud(confirmed, true),
+                    requiredCount(list, entry)));
         }
         if (lastAvailable.size() != available.size() || available.entrySet().stream().anyMatch(
                 e -> !java.util.Objects.equals(lastAvailable.get(e.getKey()), e.getValue()))) {
@@ -252,18 +262,23 @@ public final class SchematicInventoryMaterialListClient {
         notifyPrepared(mc, list);
     }
 
-    public static int available(MaterialListEntry entry, int nativeCount) {
-        if (nativeCount < 0 || !isActive(Minecraft.getInstance())) return nativeCount;
+    public static int available(MaterialListEntry entry, int current) {
+        if (current < 0 || !isActive(Minecraft.getInstance())) return current;
         SchematicInventoryMaterialCount value = publishedStock.get(entry);
-        if (value == null) return nativeCount;
-        return value.availableForNativeList();
+        if (value == null) return current;
+        return value.availableForNativeList(current);
     }
 
     public static String displayAvailable(MaterialListEntry entry, String original) {
         if (entry == null || !isActive(Minecraft.getInstance())) return original;
         SchematicInventoryMaterialCount value = publishedStock.get(entry);
-        if (value == null) return original;
-        String label = value.unconfirmedDisplayLabel();
+        if (value == null || value.status == SchematicInventoryMaterialCount.Status.COMPLETE
+                || value.status == SchematicInventoryMaterialCount.Status.UNKNOWN) return original;
+        return displayAvailable(value, entry.getCountAvailable(), original);
+    }
+
+    private static String displayAvailable(SchematicInventoryMaterialCount value, int current, String original) {
+        String label = value.unconfirmedDisplayLabel(current);
         if (label == null) return original;
         return (value.status == SchematicInventoryMaterialCount.Status.PARTIAL ? "§e" : "§7") + label;
     }
@@ -313,7 +328,8 @@ public final class SchematicInventoryMaterialListClient {
         long now = System.nanoTime();
         return hudFrame.select(nativeRows, maxLines, entry -> {
             SchematicInventoryMaterialCount value = hudStock(list, entry);
-            int available = value == null ? entry.getCountAvailable() : value.availableForDisplay();
+            int current = entry.getCountAvailable();
+            int available = value == null ? current : value.availableForHud(current, publishedStock.containsKey(entry));
             long required = requiredCount(list, entry);
             if (value != null && value.status == SchematicInventoryMaterialCount.Status.STALE) {
                 var row = hudReady.get(BuiltInRegistries.ITEM.getKey(entry.getStack().getItem()).toString());

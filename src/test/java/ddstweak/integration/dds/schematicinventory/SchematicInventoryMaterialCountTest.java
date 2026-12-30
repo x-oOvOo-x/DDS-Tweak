@@ -16,6 +16,48 @@ final class SchematicInventoryMaterialCountTest {
     private final InventoryQueryWire.Request request = query(a);
     private final long now = 10_000_000_000L;
 
+    @Test void warehouseComposesWithOtherMaterialListContributors() {
+        var complete = view(snapshot(SchematicInventorySnapshot.Coverage.COMPLETE, 50, now));
+        var partial = view(snapshot(SchematicInventorySnapshot.Coverage.PARTIAL, 50, now));
+        assertEquals(80, complete.availableForNativeList(30));
+        assertEquals(80, complete.availableForNativeList(10) + 20);
+        assertEquals(-1, complete.availableForNativeList(-1));
+        assertEquals(Integer.MAX_VALUE, complete.availableForNativeList(Integer.MAX_VALUE - 1));
+        assertEquals(30, partial.availableForNativeList(30));
+        assertEquals(80, partial.availableForHud(30, true));
+        assertEquals(80, complete.availableForHud(80, true));
+        assertEquals(80, complete.availableForHud(30, false));
+        assertEquals(30, view(snapshot(SchematicInventorySnapshot.Coverage.HISTORICAL, 50, now))
+                .availableForNativeList(30));
+    }
+
+    @Test void unconfirmedLabelsPreserveOtherMaterialListContributorsWithoutCreditingUnconfirmedStock() {
+        var partial = view(snapshot(SchematicInventorySnapshot.Coverage.PARTIAL, 50, now));
+        var historical = view(snapshot(SchematicInventorySnapshot.Coverage.HISTORICAL, 50, now));
+        var stale = view(snapshot(SchematicInventorySnapshot.Coverage.COMPLETE, 50, now - 5_000_000_000L));
+        var complete = view(snapshot(SchematicInventorySnapshot.Coverage.COMPLETE, 50, now));
+        var unknown = SchematicInventoryMaterialCount.from(10, "minecraft:stone", request, null, now);
+
+        assertEquals("≥80", partial.unconfirmedDisplayLabel(partial.availableForNativeList(30)));
+        assertEquals("≥90", partial.unconfirmedDisplayLabel(partial.availableForNativeList(40)));
+        assertEquals("80", historical.unconfirmedDisplayLabel(historical.availableForNativeList(30)));
+        assertEquals("80", stale.unconfirmedDisplayLabel(stale.availableForNativeList(30)));
+        assertEquals(30, partial.availableForNativeList(30));
+        assertEquals(30, historical.availableForNativeList(30));
+        assertEquals(30, stale.availableForNativeList(30));
+        assertEquals(80, partial.availableForHud(30, true));
+        assertEquals(30, historical.availableForHud(30, true));
+        assertEquals(30, stale.availableForHud(30, true));
+        assertNull(complete.unconfirmedDisplayLabel(80));
+        assertNull(unknown.unconfirmedDisplayLabel(30));
+        assertNull(partial.unconfirmedDisplayLabel(-1));
+        assertNull(historical.unconfirmedDisplayLabel(-1));
+        assertNull(stale.unconfirmedDisplayLabel(-1));
+        assertEquals("≥" + Integer.MAX_VALUE, partial.unconfirmedDisplayLabel(Integer.MAX_VALUE - 1));
+        assertEquals(String.valueOf(Integer.MAX_VALUE), historical.unconfirmedDisplayLabel(Integer.MAX_VALUE - 1));
+        assertEquals(String.valueOf(Integer.MAX_VALUE), stale.unconfirmedDisplayLabel(Integer.MAX_VALUE - 1));
+    }
+
     @Test void batchesPreserveDistinctMaterialIdsAndBothWireBounds() {
         List<String> input = new ArrayList<>();
         for (int i = 0; i < 300; i++)
