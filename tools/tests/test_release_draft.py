@@ -38,6 +38,30 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draft.filter_categories(rows + [rows[-1]], types, ["26.5"])
 
+    def test_reviewed_short_series_names_from_author_api(self):
+        types = [{"id": 86297, "name": "26.2"}, {"id": 88556, "name": "26.3"},
+                 {"id": 90730, "name": "26.4"}, {"id": 615, "name": "Addons"}]
+        rows = [
+            {"name": "26.2", "id": 16498, "gameVersionTypeID": 86297},
+            {"name": "26.3", "id": 17045, "gameVersionTypeID": 88556},
+            {"name": "26.4", "id": 17552, "gameVersionTypeID": 90730},
+            {"name": "26.4.1", "id": 17636, "gameVersionTypeID": 90730},
+            {"name": "26.4", "id": 17534, "gameVersionTypeID": 615},
+            {"name": "26.4", "id": 17557, "gameVersionTypeID": 1},
+        ]
+        self.assertEqual(draft.filter_categories(
+            rows, types, ["26.2", "26.3", "26.4", "26.4.1"]), rows[:4])
+        with self.assertRaises(ValueError):
+            draft.filter_categories(rows[4:], types, ["26.4"])
+        with self.assertRaises(ValueError):
+            draft.filter_categories(rows + [rows[2]], types, ["26.4"])
+        with self.assertRaises(ValueError):
+            draft.filter_categories(rows, [{"id": 90730, "name": "Other"}], ["26.4"])
+        with self.assertRaises(ValueError):
+            draft.filter_categories(
+                [{"name": "26.5", "id": 18000, "gameVersionTypeID": 99999}],
+                [{"id": 99999, "name": "26.5"}], ["26.5"])
+
     def test_interruption_and_verified_recovery(self):
         first = Mock(side_effect=[101, TimeoutError()])
         with self.assertRaises(TimeoutError):

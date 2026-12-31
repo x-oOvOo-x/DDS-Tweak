@@ -24,7 +24,7 @@ def write_json(path, data):
 
 
 def filter_categories(rows, types, names):
-    """Only use reviewed series IDs when the type inventory lags behind."""
+    """Use reviewed series IDs for missing or abbreviated type labels."""
     if not isinstance(types, list) or not types or not isinstance(rows, list):
         raise ValueError("Invalid CurseForge inventory")
     categories = {row["id"]: row["name"] for row in types}
@@ -40,8 +40,9 @@ def filter_categories(rows, types, names):
         if series in categories.values():
             candidates = [r for r in candidates if categories.get(r["gameVersionTypeID"]) == series]
         else:
-            approved = reviewed.get(series.split()[1])
-            if not approved or approved in categories:
+            short_name = series.split()[1]
+            approved = reviewed.get(short_name)
+            if not approved or categories.get(approved) not in (None, short_name):
                 raise ValueError(f"No reviewed category for {series}; verify the type inventory")
             candidates = [r for r in candidates if r["gameVersionTypeID"] == approved]
             if len(candidates) != 1:
